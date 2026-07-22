@@ -412,7 +412,6 @@ export default function App() {
   const sidebarNavItems = [
     { id: 'dashboard', label: t.menus.dashboard, icon: LayoutGrid, perm: 'View Dashboard' },
     { id: 'registry', label: t.menus.registry, icon: FileText, role: 'All' },
-    { id: 'sla-dashboard', label: 'SLA Monitor', icon: Clock, role: 'All' },
     { id: 'reports', label: t.menus.reports, icon: FileSpreadsheet, role: 'All' },
     { id: 'master-data', label: t.menus.masterData, icon: Database, role: 'Administrator' },
     { id: 'admin', label: t.menus.security, icon: Shield, role: 'Administrator' }

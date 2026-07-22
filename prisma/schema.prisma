@@ -111,6 +111,16 @@ model MasterCategory {
   deleted_at  DateTime?
 }
 
+model MasterPriority {
+  priority             String    @id
+  response_sla_hours   Int
+  resolution_sla_hours Int
+  status               String    @default("ACTIVE")
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+  deleted_at           DateTime?
+}
+
 model MasterSmart {
   smart_code  String    @id
   smart_value String

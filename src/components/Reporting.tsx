@@ -3,7 +3,6 @@ import {
   FileText, FileSpreadsheet, Printer, TrendingUp, MapPin, Award,
   CheckCircle2, Clock, Users, ChevronRight, Info, Filter
 } from 'lucide-react';
-import ExcelJS from 'exceljs';
 import { VOCTicket } from '../types.js';
 import { formatDateTimeWIB } from '../locales/id.js';
 
@@ -171,86 +170,6 @@ export default function Reporting({
     window.print();
   };
 
-  const handleExportExcel = async () => {
-    try {
-      const workbook = new ExcelJS.Workbook();
-      const sheetName = activeReport.charAt(0).toUpperCase() + activeReport.slice(1);
-      const worksheet = workbook.addWorksheet(`Laporan ${sheetName}`);
-
-      let headers: string[] = [];
-      let rowsData: any[][] = [];
-
-      if (activeReport === 'monthly') {
-        headers = ['Periode Bulan', 'Total Kasus Diterima', 'Kasus Aktif (Open)', 'Kasus Selesai (Closed)', 'Pelanggaran SLA'];
-        rowsData = reportsData.monthlyReport.map(r => [r.month, r.total, r.open, r.closed, r.overSla]);
-      } else if (activeReport === 'branch') {
-        headers = ['Kantor Cabang', 'Total Keluhan', 'Kasus Aktif', 'Selesai', 'Melanggar SLA', 'Rata-rata Waktu Resolusi (Jam)'];
-        rowsData = reportsData.branchReport.map(r => [
-          r.branch, r.total, r.open, r.closed, r.overSla,
-          r.resCount > 0 ? Number((r.totalResTimeMs / (r.resCount * 3600 * 1000)).toFixed(1)) : 0
-        ]);
-      } else if (activeReport === 'smart') {
-        headers = ['Pilar Nilai SMART', 'Total Kasus', 'Kasus Aktif', 'Kasus Selesai', 'Melanggar SLA'];
-        rowsData = reportsData.smartReport.map(r => [r.value, r.total, r.open, r.closed, r.overSla]);
-      } else if (activeReport === 'sla') {
-        headers = ['Parameter Metrik SLA', 'Nilai Pengukuran'];
-        rowsData = [
-          ['Respons Memenuhi SLA (MET)', reportsData.slaOverall.totalMetResponse],
-          ['Respons Melanggar SLA (OVER SLA)', reportsData.slaOverall.totalOverResponse],
-          ['Rata-rata Durasi Respons (Jam)', Number(reportsData.slaOverall.avgResponseTimeHrs)],
-          ['Resolusi Memenuhi SLA (MET)', reportsData.slaOverall.totalMetResolution],
-          ['Resolusi Melanggar SLA (OVER SLA)', reportsData.slaOverall.totalOverResolution],
-          ['Rata-rata Durasi Resolusi (Jam)', Number(reportsData.slaOverall.avgResolutionTimeHrs)]
-        ];
-      } else if (activeReport === 'customer') {
-        headers = ['Akun Customer/Klien', 'Total Insiden', 'Kasus Aktif', 'Kasus Selesai', 'Melanggar SLA', 'Rata-rata Rating CSAT (1-5)'];
-        rowsData = reportsData.customerReport.map(r => [
-          r.customer, r.total, r.open, r.closed, r.overSla,
-          r.ratingCount > 0 ? Number((r.totalRating / r.ratingCount).toFixed(1)) : 'Tertunda'
-        ]);
-      }
-
-      // Add Header Row
-      const headerRow = worksheet.addRow(headers);
-      headerRow.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFF' } };
-      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '1E293B' } };
-      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-      headerRow.height = 24;
-
-      // Add Data Rows
-      rowsData.forEach(rowData => {
-        const row = worksheet.addRow(rowData);
-        row.font = { name: 'Arial', size: 10 };
-        row.alignment = { vertical: 'middle', horizontal: 'left' };
-      });
-
-      // Auto-fit Column Widths
-      worksheet.columns.forEach((column, i) => {
-        let maxLen = headers[i] ? headers[i].length : 12;
-        rowsData.forEach(r => {
-          const val = r[i] !== undefined && r[i] !== null ? String(r[i]) : '';
-          if (val.length > maxLen) maxLen = val.length;
-        });
-        column.width = Math.min(Math.max(maxLen + 4, 15), 50);
-      });
-
-      // Export file
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = window.URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `LAPORAN_${activeReport.toUpperCase()}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      anchor.click();
-      window.URL.revokeObjectURL(url);
-
-      onShowToast(`Laporan ${activeReport.toUpperCase()} berhasil diekspor ke Excel (.xlsx).`, 'success');
-    } catch (err: any) {
-      console.error('Export Excel Error:', err);
-      onShowToast('Gagal mengekspor laporan ke Excel.', 'error');
-    }
-  };
-
   const handleExportCSV = () => {
     let csvContent = "data:text/csv;charset=utf-8,";
     csvContent += `DUTA MITRA SOLUSINDO LAPORAN OPERASIONAL - RINGKASAN ${activeReport.toUpperCase()}\r\n`;
@@ -371,11 +290,11 @@ export default function Reporting({
           </button>
 
           <button
-            onClick={handleExportExcel}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-100 flex items-center gap-1.5 cursor-pointer"
+            onClick={handleExportCSV}
+            className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold transition-all flex items-center gap-1.5"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
-            Ekspor Excel (.xlsx)
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            Ekspor Excel
           </button>
         </div>
       </div>

@@ -18,6 +18,7 @@ interface VOCWizardProps {
 
 export default function VOCWizard({ user, onShowToast, onNavigate, editingTicketNumber, tickets = [], onUpdateTicket }: VOCWizardProps) {
   const [localEditingTicketNumber, setLocalEditingTicketNumber] = useState<string | null>(editingTicketNumber || null);
+  const [backupTicketData, setBackupTicketData] = useState<any>(null);
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [loading, setLoading] = useState(false);
 
@@ -80,6 +81,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
   const [smartSearch, setSmartSearch] = useState('');
   const [smartOpen, setSmartOpen] = useState(false);
   const [vocSources, setVocSources] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
 
   // Combobox Search States
   const [customerSearch, setCustomerSearch] = useState('');
@@ -133,14 +135,15 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
   useEffect(() => {
     const loadMasterData = async () => {
       try {
-        const [driversRes, branchesRes, custRes, catRes, usersRes, smartRes, sourcesRes] = await Promise.all([
+        const [driversRes, branchesRes, custRes, catRes, usersRes, smartRes, sourcesRes, deptRes] = await Promise.all([
           fetch('/api/sheets/MASTER_DRIVER'),
           fetch('/api/sheets/MASTER_BRANCH'),
           fetch('/api/sheets/MASTER_CUSTOMER'),
           fetch('/api/sheets/MASTER_CATEGORY'),
           fetch('/api/sheets/MASTER_USER'),
           fetch('/api/sheets/MASTER_SMART'),
-          fetch('/api/sheets/MASTER_VOC_SOURCE')
+          fetch('/api/sheets/MASTER_VOC_SOURCE'),
+          fetch('/api/sheets/MASTER_DEPARTMENT')
         ]);
 
         if (driversRes.ok) {
@@ -172,6 +175,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         if (sourcesRes.ok) {
           const json = await sourcesRes.json();
           setVocSources(json.success ? json.data : json);
+        }
+        if (deptRes.ok) {
+          const json = await deptRes.json();
+          setDepartments(json.success ? json.data : json);
         }
       } catch (err) {
         console.error('Error loading Master sheet dropdowns:', err);

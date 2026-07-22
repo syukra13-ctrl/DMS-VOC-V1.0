@@ -245,34 +245,44 @@ export default function VOCRegistry({
   const [masterSources, setMasterSources] = useState<any[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
-  // Fetch MASTER_BRANCH & MASTER_VOC_SOURCE when import modal opens or on mount if needed
+  // Fetch MASTER_BRANCH & MASTER_VOC_SOURCE on component mount and import modal open
   useEffect(() => {
-    if (masterSources.length === 0) {
-      fetch('/api/sheets/MASTER_VOC_SOURCE')
-        .then(res => res.json())
-        .then(data => {
-          if (data.success && Array.isArray(data.data)) {
-            setMasterSources(data.data);
-          } else if (Array.isArray(data)) {
-            setMasterSources(data);
-          }
-        })
-        .catch(err => console.error('Failed to fetch MASTER_VOC_SOURCE:', err));
-    }
-  }, [masterSources.length]);
+    fetch('/api/sheets/MASTER_VOC_SOURCE')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.data)) {
+          setMasterSources(data.data);
+        } else if (Array.isArray(data)) {
+          setMasterSources(data);
+        }
+      })
+      .catch(err => console.error('Failed to fetch MASTER_VOC_SOURCE:', err));
+  }, []);
 
   useEffect(() => {
-    if (isImportModalOpen && masterBranches.length === 0) {
-      fetch('/api/sheets/MASTER_BRANCH')
-        .then(res => res.json())
-        .then(data => {
-          if (data.success && Array.isArray(data.data)) {
-            setMasterBranches(data.data);
-          }
-        })
-        .catch(err => console.error('Failed to fetch MASTER_BRANCH:', err));
+    if (isImportModalOpen) {
+      if (masterBranches.length === 0) {
+        fetch('/api/sheets/MASTER_BRANCH')
+          .then(res => res.json())
+          .then(data => {
+            if (data.success && Array.isArray(data.data)) {
+              setMasterBranches(data.data);
+            }
+          })
+          .catch(err => console.error('Failed to fetch MASTER_BRANCH:', err));
+      }
+      if (masterSources.length === 0) {
+        fetch('/api/sheets/MASTER_VOC_SOURCE')
+          .then(res => res.json())
+          .then(data => {
+            if (data.success && Array.isArray(data.data)) {
+              setMasterSources(data.data);
+            }
+          })
+          .catch(err => console.error('Failed to fetch MASTER_VOC_SOURCE:', err));
+      }
     }
-  }, [isImportModalOpen, masterBranches.length]);
+  }, [isImportModalOpen, masterBranches.length, masterSources.length]);
 
   // Download Excel Template for bulk import
   const handleDownloadTemplate = async () => {
@@ -1195,16 +1205,14 @@ export default function VOCRegistry({
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                           {normalizedStatus === 'OPEN' || normalizedStatus === 'NEW' ? (
                             <>
-                              {(user?.role === 'Administrator' || user?.role === 'Koordinator Area' || user?.role === 'Driver Coordinator' || user?.role === 'Operation Lead') && (
-                                <button
-                                  onClick={() => handleStartInvestigation(t.voc_number)}
-                                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg transition-all border border-amber-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                  title="Start Investigation"
-                                >
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                  Start Investigation
-                                </button>
-                              )}
+                              <button
+                                onClick={() => handleStartInvestigation(t.voc_number)}
+                                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg transition-all border border-amber-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
+                                title="Start Investigation"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                Start Investigation
+                              </button>
                               <button
                                 onClick={() => onNavigate('detail', t.voc_number)}
                                 className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
@@ -1247,19 +1255,17 @@ export default function VOCRegistry({
                             </>
                           ) : normalizedStatus === 'COMPLETE' || normalizedStatus === 'REVIEW' || normalizedStatus === 'NEED REVIEW' || normalizedStatus === 'NEED_REVIEW' || normalizedStatus === 'PENDING REVIEW' || normalizedStatus === 'PENDING_REVIEW' || normalizedStatus === 'WAITING APPROVAL' ? (
                             <>
-                              {(user?.role === 'Administrator' || user?.role === 'Section Head' || user?.permissions?.includes('Manage Users') || user?.permissions?.includes('Approve VOC')) && (
-                                <button
-                                  onClick={() => {
-                                    setReviewingTicket(t);
-                                    setReviewNotes('');
-                                  }}
-                                  className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-all border border-emerald-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                  title="Review VOC"
-                                >
-                                  <Shield className="w-3.5 h-3.5" />
-                                  Review VOC
-                                </button>
-                              )}
+                              <button
+                                onClick={() => {
+                                  setReviewingTicket(t);
+                                  setReviewNotes('');
+                                }}
+                                className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-all border border-emerald-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
+                                title="Review VOC"
+                              >
+                                <Shield className="w-3.5 h-3.5" />
+                                Review VOC
+                              </button>
                               <button
                                 onClick={() => onNavigate('detail', t.voc_number)}
                                 className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"

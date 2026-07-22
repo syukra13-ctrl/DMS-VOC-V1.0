@@ -6,7 +6,7 @@ Enterprise-grade full-stack internal portal for Driver Management Services (DMS)
 
 ## 🏗️ Architecture & Technology Stack
 
-The application aligns with the **Fee Route ASTA 2V** standards, deploying a robust full-stack model featuring:
+The application aligns with the **Fee Route ASTA V1** standards, deploying a robust full-stack model featuring:
 
 - **Frontend Core**: React 19, TypeScript, and Tailwind CSS.
 - **Micro-Animations & UI Engine**: `motion` (by Framer) and `lucide-react` icons.
