@@ -1,0 +1,363 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model MasterUser {
+  employee_id     String   @id @default(uuid())
+  username        String   @unique
+  full_name       String?
+  password_hash   String
+  role            String
+  branch          String
+  area            String
+  department      String
+  status          String   @default("ACTIVE")
+  failed_attempts Int      @default(0)
+  locked_until    String?
+  permissions     String[]
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  deleted_at      DateTime?
+}
+
+model MasterBranch {
+  id         String    @id @default(uuid())
+  name       String
+  code       String
+  area       String
+  status     String    @default("ACTIVE")
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  deleted_at DateTime?
+}
+
+model MasterArea {
+  id          String    @id @default(uuid())
+  name        String
+  description String
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model MasterDepartment {
+  id          String    @id @default(uuid())
+  name        String
+  code        String
+  description String
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model MasterCustomer {
+  id             String    @id @default(uuid())
+  name           String
+  industry       String
+  contact_person String
+  status         String    @default("ACTIVE")
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+  deleted_at     DateTime?
+}
+
+model MasterCustomerPic {
+  id          String    @id @default(uuid())
+  customer_id String
+  name        String
+  email       String
+  phone       String
+  status      String    @default("ACTIVE")
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model MasterDriver {
+  id           String    @id @default(uuid())
+  name         String
+  license_no   String    @default("")
+  phone_number String    @default("")
+  status       String    @default("ACTIVE")
+  branch       String
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  deleted_at   DateTime?
+}
+
+model MasterCoordinator {
+  id         String    @id @default(uuid())
+  name       String
+  email      String
+  branch     String
+  status     String    @default("ACTIVE")
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  deleted_at DateTime?
+}
+
+model MasterCategory {
+  id          String    @id @default(uuid())
+  name        String
+  description String
+  status      String    @default("ACTIVE")
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model MasterSmart {
+  smart_code  String    @id
+  smart_value String
+  description String
+  status      String    @default("ACTIVE")
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model MasterStatus {
+  status        String    @id
+  seq           Int
+  description   String
+  status_active String    @default("ACTIVE")
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  deleted_at    DateTime?
+}
+
+model MasterSla {
+  priority          String    @id
+  response_hours    Int
+  resolution_hours  Int
+  reminder_triggers String
+  escalation_hours  Int
+  escalation_role   String
+  status            String    @default("ACTIVE")
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+  deleted_at        DateTime?
+}
+
+model MasterRole {
+  name           String    @id
+  dashboard_view String
+  can_write      String
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+  deleted_at     DateTime?
+}
+
+model MasterPermission {
+  code       String    @id
+  name       String
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  deleted_at DateTime?
+}
+
+model MasterVendor {
+  id         String    @id @default(uuid())
+  name       String
+  contact    String
+  status     String    @default("ACTIVE")
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  deleted_at DateTime?
+}
+
+model MasterVocSource {
+  id          String    @id @default(uuid())
+  name        String
+  description String
+  status      String    @default("ACTIVE")
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model MasterRootCause {
+  id          String    @id @default(uuid())
+  name        String
+  description String
+  status      String    @default("ACTIVE")
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model MasterSolution {
+  id          String    @id @default(uuid())
+  name        String
+  description String
+  status      String    @default("ACTIVE")
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+}
+
+model VocHeader {
+  voc_number           String    @id
+  branch               String
+  received_date        String
+  source               String
+  customer             String
+  customer_pic         String
+  driver_id            String
+  driver_name          String
+  priority             String
+  category             String
+  complaint_detail     String
+  attachment_url       String
+  operation_lead       String
+  status               String    @default("Open")
+  created_at           String
+  updated_at           String
+  estimated_due_date   String
+  assigned_coordinator String    @default("")
+  problem_id           String    @default("")
+  smart_value          String    @default("")
+  root_cause_category  String    @default("")
+  investigation_notes  String    @default("")
+  validation_result    String    @default("")
+  validation_status    String    @default("Open")
+  corrective_action    String    @default("")
+  preventive_action    String    @default("")
+  solution             String    @default("")
+  progress_notes       String    @default("")
+  progress_status      String    @default("Pending")
+  progress_percent     Int       @default(0)
+  response_date        String?
+  completion_date      String?
+  submitted_for_approval_date String?
+  agreement_date       String?
+  execution_date       String?
+  review_date          String?
+  review_notes         String    @default("")
+  reviewer             String    @default("")
+  closing_notes        String    @default("")
+  rating               Int?
+  feedback_comment     String    @default("")
+  escalated            Boolean   @default(false)
+  escalation_level     String    @default("")
+  sent_reminders       String    @default("")
+  deleted_at           DateTime?
+  created_by           String?
+  updated_by           String?
+  voc_type             String    @default("Komplain")
+  pic_followup_role    String    @default("")
+  pic_followup         String    @default("")
+  pic_followup_notes   String    @default("")
+  internal_notes       String    @default("")
+
+  @@index([voc_number])
+  @@index([driver_name])
+  @@index([branch])
+  @@index([customer_pic])
+  @@index([status])
+  @@index([received_date])
+  @@index([completion_date])
+  @@index([review_date])
+  @@index([category])
+  @@index([smart_value])
+}
+
+model VocProgress {
+  id         String    @id @default(uuid())
+  voc_number String
+  timestamp  String
+  user       String
+  activity   String
+  comment    String
+  deleted_at DateTime?
+}
+
+model VocApproval {
+  id            String    @id @default(uuid())
+  voc_number    String
+  request_date  String
+  requested_by  String
+  approval_date String
+  approved_by   String
+  decision      String
+  comment       String
+  deleted_at    DateTime?
+}
+
+model VocFeedback {
+  id           String    @id @default(uuid())
+  voc_number   String
+  customer_pic String
+  rating       Int
+  comment      String
+  submitted_at String
+  status       String    @default("SUBMITTED")
+  deleted_at   DateTime?
+}
+
+model LoginLog {
+  id         String    @id @default(uuid())
+  timestamp  String
+  username   String
+  role       String
+  ip_address String
+  user_agent String
+  status     String
+  deleted_at DateTime?
+}
+
+model SystemLog {
+  id                String    @id @default(uuid())
+  timestamp         String
+  username          String
+  action            String
+  detail            String
+  status            String
+  ip_address        String
+  user_agent        String
+  moduleName        String    @default("SYSTEM")
+  execution_time_ms Int       @default(0)
+  success           Boolean   @default(true)
+  failure_reason    String    @default("")
+  deleted_at        DateTime?
+}
+
+model Notification {
+  id         String    @id @default(uuid())
+  timestamp  String
+  title      String
+  message    String
+  type       String
+  voc_number String
+  roles      String[]
+  users      String[]
+  read_by    String[]
+  deleted_at DateTime?
+}
+
+model Settings {
+  key         String    @id
+  value       String
+  description String
+  deleted_at  DateTime?
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  user_id    String?
+  username   String
+  action     String
+  module     String
+  record_id  String?
+  old_value  String?
+  new_value  String?
+  ip_address String?
+  user_agent String?
+  created_at DateTime @default(now())
+}
+

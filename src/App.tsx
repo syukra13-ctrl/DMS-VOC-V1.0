@@ -1,0 +1,644 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  LayoutGrid, FileText, Settings, Shield, LogOut, CheckCircle2, RefreshCw,
+  AlertOctagon, Key, Database, Truck, Eye, Star, Clock, FileSpreadsheet,
+  ChevronLeft, ChevronRight
+} from 'lucide-react';
+import Dashboard from './components/Dashboard.js';
+import VOCRegistry from './components/VOCRegistry.js';
+import VOCWizard from './components/VOCWizard.js';
+import AdminPanel from './components/AdminPanel.js';
+import CustomerFeedback from './components/CustomerFeedback.js';
+import DatabaseManagement from './components/DatabaseManagement.js';
+import NotificationCenter from './components/NotificationCenter.js';
+import SlaDashboard from './components/SlaDashboard.js';
+import GlobalFilterBar, { GlobalFilterState } from './components/GlobalFilterBar.js';
+import Reporting from './components/Reporting.js';
+import VOCDetailView from './components/VOCDetailView.js';
+import MasterDataCenter from './components/MasterDataCenter.js';
+import { User, VOCTicket } from './types.js';
+import { t } from './locales/id.js';
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [currentRoute, setCurrentRoute] = useState<string>('dashboard');
+  const [editingTicketNumber, setEditingTicketNumber] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => localStorage.getItem('sidebar_collapsed') === 'true');
+
+  useEffect(() => {
+    localStorage.setItem('sidebar_collapsed', sidebarCollapsed ? 'true' : 'false');
+  }, [sidebarCollapsed]);
+
+  // Global VOC Tickets state
+  const [tickets, setTickets] = useState<VOCTicket[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const lastFetchRef = useRef<number>(0);
+
+  // Authentication credentials state
+  const [usernameInput, setUsernameInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // Toast notifications state
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Show Toast helper
+  const showToast = (message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+    setTimeout(() => {
+      setToast(null);
+    }, 4500);
+  };
+
+  // URL Query Parameters checking (Customer feedback gateway checker)
+  const queryParams = new URLSearchParams(window.location.search);
+  const feedbackTicketNo = queryParams.get('feedback');
+
+  // Load session from cookie on mount
+  useEffect(() => {
+    const checkSession = async () => {
+      if (feedbackTicketNo) {
+        setLoading(false);
+        return; // skip main admin auth check for public customer gateway
+      }
+
+      try {
+        const res = await fetch('/api/auth/me');
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const json = await res.json();
+          const userData = json.success ? json.data : json;
+          setUser(userData);
+          // Auto route based on authorization roles
+          if (userData.role === 'Koordinator Area' || userData.role === 'Driver Coordinator') {
+            setCurrentRoute('registry');
+          } else {
+            setCurrentRoute('dashboard');
+          }
+        }
+      } catch (err) {
+        console.error('Session authentication check error:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    checkSession();
+  }, [feedbackTicketNo]);
+
+  // Global Tickets Loader
+  const fetchTickets = async () => {
+    setTicketsLoading(true);
+    try {
+      const res = await fetch('/api/voc');
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+
+      if (res.ok) {
+        if (!isJson) {
+          console.warn('Server returned non-JSON response (possibly index.html during server reboot/dev update).');
+          return;
+        }
+        const json = await res.json();
+        const data = json.success ? json.data : json;
+        setTickets(data);
+        lastFetchRef.current = Date.now();
+      } else {
+        if (res.status === 401) {
+          setUser(null);
+          showToast(t.app.sessionExpired, 'error');
+          return;
+        }
+        let errMsg = `Failed to load VOC tickets (HTTP ${res.status})`;
+        if (isJson) {
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.message) {
+              errMsg += `: ${errJson.message}`;
+            }
+          } catch (_) {}
+        } else if (res.status === 503) {
+          errMsg = 'System is currently initializing. Please try again in a few seconds.';
+        } else if (res.statusText) {
+          errMsg += `: ${res.statusText}`;
+        }
+        showToast(errMsg, 'error');
+      }
+    } catch (err: any) {
+      console.error('Error fetching VOC tickets globally:', err);
+      showToast(`Network error fetching VOC tickets: ${err.message || err}`, 'error');
+    } finally {
+      setTicketsLoading(false);
+    }
+  };
+
+  const handleUpdateTicket = (updatedTicket: VOCTicket) => {
+    setTickets(prev => {
+      const idx = prev.findIndex(t => t.voc_number === updatedTicket.voc_number);
+      let newTickets = [...prev];
+      if (idx !== -1) {
+        newTickets[idx] = updatedTicket;
+      } else {
+        newTickets.push(updatedTicket);
+      }
+      return newTickets.sort((a, b) => {
+        const dateA = new Date(a.created_at || a.received_date).getTime();
+        const dateB = new Date(b.created_at || b.received_date).getTime();
+        if (dateB !== dateA) {
+          return dateB - dateA;
+        }
+        return (b.voc_number || '').localeCompare(a.voc_number || '');
+      });
+    });
+  };
+
+  const handleDeleteTicket = (vocNumber: string) => {
+    setTickets(prev => prev.filter(t => t.voc_number !== vocNumber));
+  };
+
+  useEffect(() => {
+    if (user) {
+      fetchTickets();
+    }
+  }, [user]);
+
+  // Handle auto-refresh on window focus (30s throttle)
+  useEffect(() => {
+    const handleFocus = () => {
+      if (!user) return;
+      const now = Date.now();
+      if (now - lastFetchRef.current > 30000) {
+        console.log('Window focused & throttle expired. Re-fetching VOC tickets globally...');
+        fetchTickets();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [user]);
+
+  // Global filters and search state
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [globalFilters, setGlobalFilters] = useState<GlobalFilterState>({
+    dateRange: { start: '', end: '' },
+    branch: 'ALL',
+    customer: 'ALL',
+    driver: 'ALL',
+    priority: 'ALL',
+    smartValue: 'ALL',
+    status: 'ALL',
+    assignedUser: 'ALL',
+    vocType: 'ALL'
+  });
+
+  const hasActiveFilters = useMemo(() => {
+    return (
+      globalSearch !== '' ||
+      globalFilters.dateRange.start !== '' ||
+      globalFilters.dateRange.end !== '' ||
+      globalFilters.branch !== 'ALL' ||
+      globalFilters.customer !== 'ALL' ||
+      globalFilters.driver !== 'ALL' ||
+      globalFilters.priority !== 'ALL' ||
+      globalFilters.smartValue !== 'ALL' ||
+      globalFilters.status !== 'ALL' ||
+      globalFilters.assignedUser !== 'ALL' ||
+      globalFilters.vocType !== 'ALL'
+    );
+  }, [globalFilters, globalSearch]);
+
+  const filteredTickets = useMemo(() => {
+    return tickets.filter(t => {
+      // Search term match
+      if (globalSearch) {
+        const s = globalSearch.toLowerCase();
+        const match =
+          (t.voc_number && t.voc_number.toLowerCase().includes(s)) ||
+          (t.driver_name && t.driver_name.toLowerCase().includes(s)) ||
+          (t.customer && t.customer.toLowerCase().includes(s)) ||
+          (t.branch && t.branch.toLowerCase().includes(s)) ||
+          (t.operation_lead && t.operation_lead.toLowerCase().includes(s));
+        if (!match) return false;
+      }
+
+      // Date range match
+      if (globalFilters.dateRange.start) {
+        const start = new Date(globalFilters.dateRange.start).getTime();
+        const rec = new Date(t.received_date).getTime();
+        if (rec < start) return false;
+      }
+      if (globalFilters.dateRange.end) {
+        const end = new Date(globalFilters.dateRange.end).getTime() + 86400000;
+        const rec = new Date(t.received_date).getTime();
+        if (rec > end) return false;
+      }
+
+      // Exact filters match
+      if (globalFilters.branch !== 'ALL' && t.branch !== globalFilters.branch) return false;
+      if (globalFilters.customer !== 'ALL' && t.customer !== globalFilters.customer) return false;
+      if (globalFilters.driver !== 'ALL' && t.driver_name !== globalFilters.driver) return false;
+      if (globalFilters.priority !== 'ALL' && t.priority !== globalFilters.priority) return false;
+      if (globalFilters.smartValue !== 'ALL' && t.smart_value !== globalFilters.smartValue) return false;
+      if (globalFilters.status !== 'ALL' && t.status !== globalFilters.status) return false;
+
+      // vocType match
+      if (globalFilters.vocType !== 'ALL') {
+        const ticketVocType = t.voc_type || 'Komplain';
+        if (ticketVocType !== globalFilters.vocType) return false;
+      }
+
+      // Assigned Lead match
+      if (globalFilters.assignedUser !== 'ALL') {
+        const lead = (t.operation_lead || '').toLowerCase();
+        const selected = globalFilters.assignedUser.toLowerCase();
+        if (lead !== selected) return false;
+      }
+
+      return true;
+    });
+  }, [tickets, globalSearch, globalFilters]);
+
+  // Submit sign in to server
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: usernameInput, password: passwordInput })
+      });
+
+      if (res.ok) {
+        const json = await res.json();
+        const userData = json.success ? json.data : json;
+        setUser(userData);
+        showToast(`Welcome back, ${userData.username}!`, 'success');
+        
+        if (userData.role === 'Koordinator Area' || userData.role === 'Driver Coordinator') {
+          setCurrentRoute('registry');
+        } else {
+          setCurrentRoute('dashboard');
+        }
+      } else {
+        const err = await res.json();
+        setAuthError(err.message || 'Authentication failed. Please verify credentials.');
+      }
+    } catch (err) {
+      setAuthError('Connection error to auth servers.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Logout session
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      setUser(null);
+      showToast('Logged out successfully.', 'success');
+    } catch (err) {
+      showToast('Error logging out', 'error');
+    }
+  };
+
+  // Navigation controller helper
+  const navigateTo = (route: string, ticketNum: string | null = null) => {
+    setEditingTicketNumber(ticketNum);
+    setCurrentRoute(route);
+  };
+
+  // If customer is accessing public feedback page
+  if (feedbackTicketNo) {
+    return <CustomerFeedback vocNumber={feedbackTicketNo} onShowToast={showToast} />;
+  }
+
+  // Loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-8 gap-4 font-sans selection:bg-emerald-100">
+        <div className="relative flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full border-2 border-slate-100 border-t-emerald-600 animate-spin"></div>
+          <Truck className="w-5 h-5 text-emerald-600 absolute animate-pulse" />
+        </div>
+        <div className="text-center space-y-1">
+          <span className="text-xs font-medium text-slate-800">{t.app.title} VOC Portal</span>
+          <p className="text-[11px] text-slate-400">{t.app.securingEnv}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Login view if unauthenticated
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 font-sans selection:bg-emerald-100">
+        {/* Toast Toast alerts */}
+        {toast && (
+          <div className={`fixed top-6 right-6 z-50 p-4 rounded-xl border shadow-xs flex items-center gap-3 max-w-sm animate-in fade-in slide-in-from-top-4 duration-200 ${
+            toast.type === 'success' ? 'bg-emerald-50/90 text-emerald-800 border-emerald-100/80' : 'bg-rose-50/90 text-rose-800 border-rose-100/80'
+          }`}>
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span className="text-xs font-medium">{toast.message}</span>
+          </div>
+        )}
+
+        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200/60 shadow-xs overflow-hidden p-8 space-y-8">
+          {/* Logo Brand banner */}
+          <div className="text-center space-y-2.5">
+            <div className="w-11 h-11 bg-emerald-50 border border-emerald-100/80 text-emerald-600 rounded-xl flex items-center justify-center mx-auto shadow-xs">
+              <Truck className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">{t.app.title}</h2>
+              <p className="text-xs text-slate-400 font-medium tracking-wide">{t.app.subtitle}</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleLoginSubmit} className="space-y-5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">{t.app.usernameLabel}</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. ridho_cool"
+                value={usernameInput}
+                onChange={e => setUsernameInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-slate-50/50 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-emerald-600 focus:bg-white focus:ring-3 focus:ring-emerald-500/10 transition-all placeholder:text-slate-400 text-slate-800"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">{t.app.passwordLabel}</label>
+              <input
+                type="password"
+                required
+                placeholder="••••••••"
+                value={passwordInput}
+                onChange={e => setPasswordInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-slate-50/50 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-emerald-600 focus:bg-white focus:ring-3 focus:ring-emerald-500/10 transition-all placeholder:text-slate-400 text-slate-800"
+              />
+            </div>
+
+            {/* Warning block error */}
+            {authError && (
+              <div className="p-3.5 bg-rose-50 border border-rose-100 text-rose-800 rounded-xl text-xs flex items-start gap-2.5 leading-relaxed">
+                <AlertOctagon className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span className="font-medium">{authError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl text-sm font-semibold tracking-wide transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <Key className="w-4 h-4" />
+              {authLoading ? t.app.verifying : t.app.signIn}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // Dynamic Navigation side rail items
+  const sidebarNavItems = [
+    { id: 'dashboard', label: t.menus.dashboard, icon: LayoutGrid, perm: 'View Dashboard' },
+    { id: 'registry', label: t.menus.registry, icon: FileText, role: 'All' },
+    { id: 'sla-dashboard', label: 'SLA Monitor', icon: Clock, role: 'All' },
+    { id: 'reports', label: t.menus.reports, icon: FileSpreadsheet, role: 'All' },
+    { id: 'master-data', label: t.menus.masterData, icon: Database, role: 'Administrator' },
+    { id: 'admin', label: t.menus.security, icon: Shield, role: 'Administrator' }
+  ].filter(item => {
+    if (user.role === 'Administrator') return true;
+    if (item.role === 'All') return true;
+    if (item.perm && user.permissions.includes(item.perm)) return true;
+    return false;
+  });
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-800 selection:bg-emerald-100">
+      {/* Toast notifications */}
+      {toast && (
+        <div className={`fixed top-6 right-6 z-50 p-4 rounded-xl border shadow-xs flex items-center gap-3 max-w-sm animate-in fade-in slide-in-from-top-4 duration-200 ${
+          toast.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-100' : 'bg-rose-50 text-rose-800 border-rose-100'
+        }`}>
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          <span className="text-xs font-semibold">{toast.message}</span>
+        </div>
+      )}
+
+      {/* LEFT SIDEBAR RAIL */}
+      <aside className={`bg-white border-r border-slate-200/60 flex flex-col justify-between shrink-0 hidden md:flex no-print transition-all duration-300 ease-in-out ${sidebarCollapsed ? 'w-[72px]' : 'w-64'}`}>
+        <div className={`space-y-8 transition-all duration-300 ${sidebarCollapsed ? 'p-3' : 'p-6'}`}>
+          {/* DMS Title logo & Collapse Toggle */}
+          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center flex-col gap-3' : 'justify-between'}`}>
+            <div className="flex items-center gap-3 overflow-hidden">
+              <div className="w-10 h-10 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-xl flex items-center justify-center shadow-xs shrink-0" title={t.app.title}>
+                <Truck className="w-5 h-5" />
+              </div>
+              {!sidebarCollapsed && (
+                <div className="animate-in fade-in duration-200 whitespace-nowrap">
+                  <h1 className="text-sm font-bold tracking-tight text-slate-900 leading-none">{t.app.title}</h1>
+                  <span className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">{t.app.enterprisePortal}</span>
+                </div>
+              )}
+            </div>
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition-colors cursor-pointer shrink-0"
+              title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            >
+              {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            </button>
+          </div>
+
+          {/* Navigation link elements */}
+          <div className="space-y-6">
+            <div>
+              {!sidebarCollapsed && (
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 block mb-2">Workspace</span>
+              )}
+              <nav className="space-y-1">
+                {sidebarNavItems.map(item => {
+                  const Icon = item.icon;
+                  const isActive = currentRoute === item.id || (item.id === 'registry' && currentRoute === 'wizard');
+
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => navigateTo(item.id)}
+                      className={`w-full flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${
+                        sidebarCollapsed ? 'justify-center p-3' : 'gap-3 px-3.5 py-2.5'
+                      } ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-xs font-semibold'
+                          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                      }`}
+                      title={sidebarCollapsed ? item.label : undefined}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {!sidebarCollapsed && <span>{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </div>
+        </div>
+
+        {/* User Details footer */}
+        <div className={`border-t border-slate-200/60 bg-slate-50/50 space-y-3 transition-all duration-300 ${sidebarCollapsed ? 'p-2' : 'p-4'}`}>
+          <div className={`flex items-center gap-3 ${sidebarCollapsed ? 'justify-center' : 'px-2'}`} title={`${user.full_name || user.username} (@${user.username}) - ${user.role}`}>
+            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center uppercase text-xs shrink-0">
+              {(user.full_name || user.username).slice(0, 2)}
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0 flex-1 animate-in fade-in duration-200">
+                <span className="text-xs font-bold text-slate-950 block truncate leading-tight">{user.full_name || user.username}</span>
+                <span className="text-[10px] text-slate-400 font-medium block truncate font-mono">@{user.username}</span>
+                <span className="text-[10px] text-blue-600 font-bold uppercase tracking-wide truncate block mt-0.5">{user.role}</span>
+              </div>
+            )}
+          </div>
+
+          {!sidebarCollapsed && (
+            <div className="text-[10px] text-slate-500 space-y-1.5 font-medium bg-white border border-slate-200/60 p-3 rounded-xl shadow-xs animate-in fade-in duration-200">
+              <div className="flex justify-between items-center">
+                <span>{t.form.branch}:</span>
+                <span className="text-slate-800 font-bold bg-slate-100 px-1.5 py-0.5 rounded-md text-[9px] uppercase">{user.branch}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span>Area:</span>
+                <span className="text-slate-800 font-semibold">{user.area}</span>
+              </div>
+            </div>
+          )}
+
+          <button
+            onClick={handleLogout}
+            className={`w-full py-2 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 rounded-xl text-[10px] font-semibold transition-all flex items-center justify-center gap-1.5 border border-slate-200/60 cursor-pointer ${
+              sidebarCollapsed ? 'p-2' : ''
+            }`}
+            title={sidebarCollapsed ? t.menus.logout : undefined}
+          >
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>{t.menus.logout}</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* MAIN SCREEN CANVAS */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top bar header */}
+        <header className="h-16 bg-white border-b border-slate-200/60 px-8 flex items-center justify-between shrink-0 no-print">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-slate-400">{t.app.carePortal}</span>
+            <span className="text-slate-300">/</span>
+            <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider bg-slate-100 px-2 py-0.5 rounded-md">
+              {currentRoute === 'dashboard' ? t.menus.dashboard : sidebarNavItems.find(item => item.id === currentRoute)?.label || currentRoute.toUpperCase()}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="px-2.5 py-1 bg-slate-50 text-slate-500 rounded-lg border border-slate-200/60 text-[10px] font-mono select-none hidden md:inline-block">
+              🕒 UTC: {new Date().toISOString().slice(11, 16)}
+            </span>
+            <div className="h-4 w-[1px] bg-slate-200 hidden md:block"></div>
+            <span className="text-xs font-medium text-slate-500">
+              Department: <span className="font-bold text-slate-800">{user.department || 'Customer Care'}</span>
+            </span>
+          </div>
+        </header>
+
+        {/* Content canvas viewport */}
+        <main className="flex-1 p-6 md:p-8 lg:p-12 overflow-y-auto">
+          <div className="max-w-7xl mx-auto space-y-8">
+            {/* Unified Global Filters (Only show on core operational screens) */}
+            {['dashboard', 'sla-dashboard', 'reports'].includes(currentRoute) && (
+              <div className="no-print">
+                <GlobalFilterBar
+                  filters={globalFilters}
+                  setFilters={setGlobalFilters}
+                  search={globalSearch}
+                  setSearch={setGlobalSearch}
+                  tickets={tickets}
+                />
+              </div>
+            )}
+
+
+            {currentRoute === 'dashboard' && (
+              <Dashboard
+                tickets={tickets}
+                filteredTickets={filteredTickets}
+                filters={globalFilters}
+                setFilters={setGlobalFilters}
+                onNavigate={navigateTo}
+                onShowToast={showToast}
+                loading={ticketsLoading}
+                onRefresh={fetchTickets}
+              />
+            )}
+            {currentRoute === 'sla-dashboard' && <SlaDashboard user={user} onShowToast={showToast} onNavigate={navigateTo} />}
+            {currentRoute === 'registry' && (
+              <VOCRegistry
+                user={user}
+                tickets={tickets}
+                loading={ticketsLoading}
+                fetchTickets={fetchTickets}
+                filteredTickets={filteredTickets}
+                onShowToast={showToast}
+                onNavigate={navigateTo}
+                onUpdateTicket={handleUpdateTicket}
+                onDeleteTicket={handleDeleteTicket}
+                globalFilters={globalFilters}
+                setGlobalFilters={setGlobalFilters}
+                globalSearch={globalSearch}
+                setGlobalSearch={setGlobalSearch}
+              />
+            )}
+            {currentRoute === 'reports' && (
+              <Reporting
+                tickets={tickets}
+                filteredTickets={filteredTickets}
+                hasActiveFilters={hasActiveFilters}
+                onNavigate={navigateTo}
+                onShowToast={showToast}
+              />
+            )}
+            {currentRoute === 'detail' && editingTicketNumber && (
+              <VOCDetailView
+                ticket={tickets.find(t => t.voc_number === editingTicketNumber)}
+                onNavigate={navigateTo}
+                onShowToast={showToast}
+                user={user}
+                onUpdateTicket={handleUpdateTicket}
+              />
+            )}
+            {currentRoute === 'wizard' && (
+              <VOCWizard
+                user={user}
+                onShowToast={showToast}
+                onNavigate={navigateTo}
+                editingTicketNumber={editingTicketNumber}
+                tickets={tickets}
+                onUpdateTicket={handleUpdateTicket}
+              />
+            )}
+            {currentRoute === 'admin' && <AdminPanel user={user} onShowToast={showToast} />}
+            {currentRoute === 'db-management' && <DatabaseManagement user={user} onShowToast={showToast} />}
+            {currentRoute === 'master-data' && <MasterDataCenter user={user} onShowToast={showToast} />}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
