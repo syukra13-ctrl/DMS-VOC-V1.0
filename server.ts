@@ -11,8 +11,7 @@ import { handleUpload } from '@vercel/blob/client';
 import {
   hashPassword,
   verifyPassword,
-  generateUUID,
-  getInitialDatabaseStructure
+  generateUUID
 } from './src/server/db.js';
 import {
   generateExcelBackup,
@@ -590,15 +589,7 @@ app.get('/api/sheets/metadata', requireAuth, async (req, res) => {
     res.json({
       success: true,
       message: 'PostgreSQL tables schema metadata loaded.',
-      data: metadata,
-      config: {
-        isConfigured: true,
-        syncStatus: 'CONNECTED',
-        appsScriptStatus: 'N/A',
-        lastSuccess: new Date().toISOString(),
-        averageResponseTime: 5,
-        obfuscatedUrl: 'N/A (Pure PostgreSQL Enabled)'
-      }
+      data: metadata
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message, errors: ['METADATA_ERROR'] });
@@ -1216,17 +1207,17 @@ app.get('/api/voc/:vocNumber', async (req, res) => {
       return;
     }
 
-    // Join timeline progress
-    const allProgress = await repos.VOC_PROGRESS.findAll();
-    const timeline = allProgress
-      .filter(p => p.voc_number === vocNumber)
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    // Join timeline progress & approvals using direct Prisma queries
+    const prisma = getPrismaClient();
+    const timeline = await prisma.vocProgress.findMany({
+      where: { voc_number: vocNumber },
+      orderBy: { timestamp: 'asc' }
+    });
 
-    // Join approvals
-    const allApprovals = await repos.VOC_APPROVAL.findAll();
-    const approvals = allApprovals
-      .filter(a => a.voc_number === vocNumber)
-      .sort((a, b) => new Date(a.request_date).getTime() - new Date(b.request_date).getTime());
+    const approvals = await prisma.vocApproval.findMany({
+      where: { voc_number: vocNumber },
+      orderBy: { request_date: 'asc' }
+    });
 
     // Join feedbacks
     const feedback = await repos.VOC_FEEDBACK.findOne('voc_number', vocNumber);
@@ -1839,6 +1830,14 @@ app.get('/api/admin/logs', requireAuth, requirePermission('View Logs'), async (r
   }
 });
 
+// Helper to normalize area names
+function normalizeArea(areaInput?: string, fallbackArea: string = 'Central'): string {
+  let cleanArea = areaInput || fallbackArea;
+  if (cleanArea === 'Western') cleanArea = 'Central';
+  if (cleanArea === 'Eastern') cleanArea = 'Timur';
+  return cleanArea;
+}
+
 // Create new system user
 app.post('/api/admin/users', requireAuth, requirePermission('Manage Users'), async (req, res) => {
   const { employee_id, username, full_name, password, role, branch, area, department, permissions } = req.body;
@@ -1855,9 +1854,7 @@ app.post('/api/admin/users', requireAuth, requirePermission('Manage Users'), asy
     }
 
     const allUsers = await repos.MASTER_USER.findAll();
-    let cleanArea = area || 'Central';
-    if (cleanArea === 'Western') cleanArea = 'Central';
-    if (cleanArea === 'Eastern') cleanArea = 'Timur';
+    const cleanArea = normalizeArea(area, 'Central');
 
     const newUser = {
       employee_id: employee_id || `EMP-${String(allUsers.length + 1).padStart(3, '0')}`,
@@ -1899,9 +1896,7 @@ app.put('/api/admin/users/:username', requireAuth, requirePermission('Manage Use
       return;
     }
 
-    let cleanArea = area || user.area || 'Central';
-    if (cleanArea === 'Western') cleanArea = 'Central';
-    if (cleanArea === 'Eastern') cleanArea = 'Timur';
+    const cleanArea = normalizeArea(area, user.area || 'Central');
 
     const updated: any = {
       full_name: full_name !== undefined ? full_name : (user.full_name || user.username),

@@ -9,12 +9,6 @@ export interface User {
   permissions: string[];
 }
 
-export interface SheetMetadata {
-  name: string;
-  rowCount: number;
-  columns: string[];
-}
-
 export interface VOCTicket {
   voc_number: string;
   branch: string;
@@ -34,11 +28,16 @@ export interface VOCTicket {
   updated_at: string;
   estimated_due_date: string;
   voc_type?: string;
-  non_complaint_status_action?: string;
   pic_followup_role?: string;
   pic_followup?: string;
   pic_followup_notes?: string;
   internal_notes?: string;
+  created_by?: string | null;
+  updated_by?: string | null;
+  escalated?: boolean;
+  escalation_level?: string;
+  sent_reminders?: string;
+  deleted_at?: string | Date | null;
   
   // Step 2 Fields
   assigned_coordinator: string;

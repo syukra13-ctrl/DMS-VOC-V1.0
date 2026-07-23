@@ -869,7 +869,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
             <InfoField label="Prioritas" value={ticket.priority} />
             <InfoField label="PIC Follow Up" value={ticket.pic_followup ? `${ticket.pic_followup} (${ticket.pic_followup_role || '—'})` : '—'} />
             <InfoField label="Divisi" value={(ticket as any).division} />
-            <InfoField label="Notes / Catatan Follow Up" value={ticket.pic_followup_notes} />
+            <TextBoxField label="Catatan Follow Up PIC" value={ticket.pic_followup_notes} />
             
             <TextBoxField label="Detail Keluhan Pelanggan" value={ticket.complaint_detail} />
 
@@ -1014,11 +1014,20 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                   label="Catatan Penutupan Kasus" 
                   value={isStep3Dimmed ? '—' : ticket.closing_notes} 
                 />
-                <TextBoxField 
-                  label="Internal Notes" 
-                  value={isStep3Dimmed ? '—' : ticket.internal_notes} 
-                />
               </div>
+
+              {/* Catatan Internal (HANYA terlihat untuk role Administrator atau Operation Lead) */}
+              {(user?.role === 'Administrator' || user?.role === 'Operation Lead') && (
+                <div className="mt-4 p-4 bg-amber-50/70 rounded-2xl border border-amber-200/80 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-900 uppercase tracking-wider">
+                    <Shield className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span>Catatan Internal (Khusus Administrator & Operation Lead)</span>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-amber-200/80 text-xs font-medium text-slate-800 whitespace-pre-wrap shadow-2xs">
+                    {ticket.internal_notes || <span className="text-slate-400 italic">Tidak ada catatan internal.</span>}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()}

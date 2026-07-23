@@ -4,6 +4,7 @@ import {
   Terminal, ShieldAlert, Check, RefreshCw, FileSpreadsheet, Lock
 } from 'lucide-react';
 import { User, AuditLog, LoginLog } from '../types.js';
+import { SkeletonLoader } from './SkeletonLoader.js';
 
 interface AdminPanelProps {
   user: User;
@@ -291,9 +292,8 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
       {/* Main Grid Content Table */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
         {loading ? (
-          <div className="py-24 flex flex-col items-center justify-center text-slate-400 gap-2">
-            <RefreshCw className="w-8 h-8 animate-spin text-blue-500" />
-            <span className="text-xs font-semibold">Membaca tabel audit sistem...</span>
+          <div className="p-6">
+            <SkeletonLoader type="table" />
           </div>
         ) : filteredData.length === 0 ? (
           <div className="py-24 text-center text-slate-400 gap-2">

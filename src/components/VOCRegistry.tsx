@@ -41,6 +41,10 @@ export default function VOCRegistry({
   globalSearch,
   setGlobalSearch
 }: VOCRegistryProps) {
+  // Role-based action permission checks
+  const canDelete = user?.role === 'Administrator';
+  const canApprove = user?.role === 'Administrator' || user?.role === 'Function Head' || user?.role === 'Koordinator Area';
+  const canStartInvestigation = ['Koordinator Area', 'Driver Coordinator', 'Operation Lead', 'Administrator'].includes(user?.role || '');
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -247,42 +251,34 @@ export default function VOCRegistry({
 
   // Fetch MASTER_BRANCH & MASTER_VOC_SOURCE on component mount and import modal open
   useEffect(() => {
-    fetch('/api/sheets/MASTER_VOC_SOURCE')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.data)) {
-          setMasterSources(data.data);
-        } else if (Array.isArray(data)) {
-          setMasterSources(data);
-        }
-      })
-      .catch(err => console.error('Failed to fetch MASTER_VOC_SOURCE:', err));
-  }, []);
+    if (masterSources.length === 0) {
+      fetch('/api/sheets/MASTER_VOC_SOURCE')
+        .then(res => res.json())
+        .then(data => {
+          if (data.success && Array.isArray(data.data)) {
+            setMasterSources(data.data);
+          } else if (Array.isArray(data)) {
+            setMasterSources(data);
+          }
+        })
+        .catch(err => console.error('Failed to fetch MASTER_VOC_SOURCE:', err));
+    }
+  }, [masterSources.length]);
 
   useEffect(() => {
-    if (isImportModalOpen) {
-      if (masterBranches.length === 0) {
-        fetch('/api/sheets/MASTER_BRANCH')
-          .then(res => res.json())
-          .then(data => {
-            if (data.success && Array.isArray(data.data)) {
-              setMasterBranches(data.data);
-            }
-          })
-          .catch(err => console.error('Failed to fetch MASTER_BRANCH:', err));
-      }
-      if (masterSources.length === 0) {
-        fetch('/api/sheets/MASTER_VOC_SOURCE')
-          .then(res => res.json())
-          .then(data => {
-            if (data.success && Array.isArray(data.data)) {
-              setMasterSources(data.data);
-            }
-          })
-          .catch(err => console.error('Failed to fetch MASTER_VOC_SOURCE:', err));
-      }
+    if (isImportModalOpen && masterBranches.length === 0) {
+      fetch('/api/sheets/MASTER_BRANCH')
+        .then(res => res.json())
+        .then(data => {
+          if (data.success && Array.isArray(data.data)) {
+            setMasterBranches(data.data);
+          } else if (Array.isArray(data)) {
+            setMasterBranches(data);
+          }
+        })
+        .catch(err => console.error('Failed to fetch MASTER_BRANCH:', err));
     }
-  }, [isImportModalOpen, masterBranches.length, masterSources.length]);
+  }, [isImportModalOpen, masterBranches.length]);
 
   // Download Excel Template for bulk import
   const handleDownloadTemplate = async () => {
@@ -646,14 +642,18 @@ export default function VOCRegistry({
         { header: 'Prioritas', key: 'priority', width: 14 },
         { header: 'Kategori', key: 'category', width: 20 },
         { header: 'Detail Keluhan', key: 'complaint_detail', width: 45 },
+        { header: 'URL Lampiran Bukti', key: 'attachment_url', width: 35 },
         { header: 'Operation Lead', key: 'operation_lead', width: 22 },
         { header: 'Jabatan PIC Follow UP', key: 'pic_followup_role', width: 24 },
         { header: 'Nama PIC Follow UP', key: 'pic_followup', width: 24 },
         { header: 'Catatan Follow UP PIC', key: 'pic_followup_notes', width: 35 },
+        { header: 'Dibuat Oleh', key: 'created_by', width: 20 },
+        { header: 'Diperbarui Oleh', key: 'updated_by', width: 20 },
 
         // Step 2 — Investigasi & Resolusi
         { header: 'Hasil Validasi', key: 'validation_result', width: 16 },
         { header: 'Status Validasi', key: 'validation_status', width: 16 },
+        { header: 'Koordinator Area Terassign', key: 'assigned_coordinator', width: 25 },
         { header: 'Problem ID / Issue', key: 'problem_id', width: 22 },
         { header: 'Kategori Akar Masalah', key: 'root_cause_category', width: 24 },
         { header: 'SMART Value', key: 'smart_value', width: 18 },
@@ -663,6 +663,7 @@ export default function VOCRegistry({
         { header: 'Solusi Akhir', key: 'solution', width: 40 },
         { header: 'Catatan Progress', key: 'progress_notes', width: 35 },
         { header: 'Status Progress', key: 'progress_status', width: 20 },
+        { header: 'Persentase Progress (%)', key: 'progress_percent', width: 22 },
         { header: 'Tanggal Respon', key: 'response_date', width: 20 },
 
         // Step 3 — Closing / Penutupan & Bimbingan
@@ -681,11 +682,15 @@ export default function VOCRegistry({
         { header: 'Rating Customer', key: 'rating', width: 16 },
         { header: 'Komentar Feedback', key: 'feedback_comment', width: 40 },
 
-        // Status & Timestamp Sistem
+        // Status & Timestamp Sistem / Eskalasi
         { header: 'Status VOC', key: 'status', width: 16 },
+        { header: 'Status Eskalasi', key: 'escalated', width: 16 },
+        { header: 'Tingkat Eskalasi', key: 'escalation_level', width: 18 },
+        { header: 'Riwayat Reminder', key: 'sent_reminders', width: 25 },
         { header: 'Estimasi Due Date', key: 'estimated_due_date', width: 20 },
         { header: 'Waktu Dibuat', key: 'created_at', width: 22 },
         { header: 'Waktu Diperbarui', key: 'updated_at', width: 22 },
+        { header: 'Waktu Dihapus (Soft Delete)', key: 'deleted_at', width: 22 },
 
         // SLA Performance Metrics
         { header: 'Response SLA', key: 'response_sla', width: 16 },
@@ -708,13 +713,17 @@ export default function VOCRegistry({
           priority: t.priority || '',
           category: t.category || '',
           complaint_detail: t.complaint_detail || '',
+          attachment_url: t.attachment_url || '',
           operation_lead: t.operation_lead || '',
           pic_followup_role: t.pic_followup_role || '',
           pic_followup: t.pic_followup || '',
           pic_followup_notes: t.pic_followup_notes || '',
+          created_by: t.created_by || '',
+          updated_by: t.updated_by || '',
 
           validation_result: t.validation_result || '',
           validation_status: t.validation_status || '',
+          assigned_coordinator: t.assigned_coordinator || '',
           problem_id: t.problem_id || '',
           root_cause_category: t.root_cause_category || '',
           smart_value: t.smart_value || '',
@@ -724,6 +733,7 @@ export default function VOCRegistry({
           solution: t.solution || '',
           progress_notes: t.progress_notes || '',
           progress_status: t.progress_status || '',
+          progress_percent: t.progress_percent !== undefined && t.progress_percent !== null ? `${t.progress_percent}%` : '0%',
           response_date: t.response_date ? formatDate(t.response_date, true) : '',
 
           agreement_date: t.agreement_date ? formatDate(t.agreement_date) : '',
@@ -740,9 +750,13 @@ export default function VOCRegistry({
           feedback_comment: t.feedback_comment || t.feedback?.comment || '',
 
           status: t.status || '',
+          escalated: t.escalated ? 'YA (Escalated)' : 'TIDAK',
+          escalation_level: t.escalation_level || '-',
+          sent_reminders: t.sent_reminders || '-',
           estimated_due_date: t.estimated_due_date ? formatDate(t.estimated_due_date) : '',
           created_at: t.created_at ? formatDate(t.created_at, true) : '',
           updated_at: t.updated_at ? formatDate(t.updated_at, true) : '',
+          deleted_at: t.deleted_at ? formatDate(String(t.deleted_at), true) : '-',
 
           response_sla: t.responseSLAStatus || 'IN_PROGRESS',
           resolution_sla: t.resolutionSLAStatus || 'IN_PROGRESS',
@@ -762,13 +776,14 @@ export default function VOCRegistry({
         voc_number: '475569', voc_type: '475569', received_date: '475569', branch: '475569',
         source: '475569', customer: '475569', customer_pic: '475569', driver_id: '475569',
         driver_name: '475569', priority: '475569', category: '475569', complaint_detail: '475569',
-        operation_lead: '475569', pic_followup_role: '475569', pic_followup: '475569', pic_followup_notes: '475569',
+        attachment_url: '475569', operation_lead: '475569', pic_followup_role: '475569', pic_followup: '475569', pic_followup_notes: '475569',
+        created_by: '475569', updated_by: '475569',
 
         // Step 2 — Investigasi & Resolusi
-        validation_result: '2563EB', validation_status: '2563EB', problem_id: '2563EB',
+        validation_result: '2563EB', validation_status: '2563EB', assigned_coordinator: '2563EB', problem_id: '2563EB',
         root_cause_category: '2563EB', smart_value: '2563EB', investigation_notes: '2563EB',
         corrective_action: '2563EB', preventive_action: '2563EB', solution: '2563EB',
-        progress_notes: '2563EB', progress_status: '2563EB', response_date: '2563EB',
+        progress_notes: '2563EB', progress_status: '2563EB', progress_percent: '2563EB', response_date: '2563EB',
 
         // Step 3 — Closing / Penutupan & Bimbingan
         agreement_date: '16A34A', execution_date: '16A34A', closing_notes: '16A34A',
@@ -780,9 +795,10 @@ export default function VOCRegistry({
         // Customer Feedback
         rating: '047857', feedback_comment: '047857',
 
-        // Status & Timestamp Sistem / Metrics
-        status: '0F766E', estimated_due_date: '0F766E', created_at: '0F766E',
-        updated_at: '0F766E', response_sla: '0F766E', resolution_sla: '0F766E', health_score: '0F766E'
+        // Status & Timestamp Sistem / Metrics / Eskalasi
+        status: '0F766E', escalated: '0F766E', escalation_level: '0F766E', sent_reminders: '0F766E',
+        estimated_due_date: '0F766E', created_at: '0F766E', updated_at: '0F766E', deleted_at: '0F766E',
+        response_sla: '0F766E', resolution_sla: '0F766E', health_score: '0F766E'
       };
 
       // Style Header Row (First Row) with Step Group Colors
@@ -1205,14 +1221,16 @@ export default function VOCRegistry({
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                           {normalizedStatus === 'OPEN' || normalizedStatus === 'NEW' ? (
                             <>
-                              <button
-                                onClick={() => handleStartInvestigation(t.voc_number)}
-                                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg transition-all border border-amber-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                title="Start Investigation"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                Start Investigation
-                              </button>
+                              {canStartInvestigation && (
+                                <button
+                                  onClick={() => handleStartInvestigation(t.voc_number)}
+                                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg transition-all border border-amber-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
+                                  title="Start Investigation"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                  Start Investigation
+                                </button>
+                              )}
                               <button
                                 onClick={() => onNavigate('detail', t.voc_number)}
                                 className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
@@ -1255,17 +1273,19 @@ export default function VOCRegistry({
                             </>
                           ) : normalizedStatus === 'COMPLETE' || normalizedStatus === 'REVIEW' || normalizedStatus === 'NEED REVIEW' || normalizedStatus === 'NEED_REVIEW' || normalizedStatus === 'PENDING REVIEW' || normalizedStatus === 'PENDING_REVIEW' || normalizedStatus === 'WAITING APPROVAL' ? (
                             <>
-                              <button
-                                onClick={() => {
-                                  setReviewingTicket(t);
-                                  setReviewNotes('');
-                                }}
-                                className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-all border border-emerald-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                title="Review VOC"
-                              >
-                                <Shield className="w-3.5 h-3.5" />
-                                Review VOC
-                              </button>
+                              {canApprove && (
+                                <button
+                                  onClick={() => {
+                                    setReviewingTicket(t);
+                                    setReviewNotes('');
+                                  }}
+                                  className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-all border border-emerald-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
+                                  title="Review VOC"
+                                >
+                                  <Shield className="w-3.5 h-3.5" />
+                                  Review VOC
+                                </button>
+                              )}
                               <button
                                 onClick={() => onNavigate('detail', t.voc_number)}
                                 className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
@@ -1291,7 +1311,7 @@ export default function VOCRegistry({
                                 <Eye className="w-3.5 h-3.5" />
                                 View
                               </button>
-                              {(user.role === 'Administrator' || user.role === 'Section Head') && (
+                              {canApprove && (
                                 <button
                                   onClick={() => onNavigate('wizard', t.voc_number)}
                                   className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-600 rounded-lg transition-all border border-slate-200 hover:border-emerald-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
@@ -1304,7 +1324,7 @@ export default function VOCRegistry({
                           )}
 
                           {/* Delete Record Option (Administrator Only) */}
-                          {(user?.role === 'Administrator' || user?.role?.toLowerCase() === 'administrator') && (
+                          {canDelete && (
                             <button
                               onClick={() => handleDeleteTicket(t.voc_number)}
                               className="p-1.5 bg-white text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 hover:border-rose-300 rounded-lg transition-all shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"

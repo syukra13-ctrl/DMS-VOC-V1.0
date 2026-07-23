@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   LayoutGrid, FileText, Settings, Shield, LogOut, CheckCircle2, RefreshCw,
   AlertOctagon, Key, Database, Truck, Eye, Star, Clock, FileSpreadsheet,
-  ChevronLeft, ChevronRight
+  ChevronLeft, ChevronRight, Menu, X
 } from 'lucide-react';
 import Dashboard from './components/Dashboard.js';
 import VOCRegistry from './components/VOCRegistry.js';
@@ -17,14 +17,21 @@ import Reporting from './components/Reporting.js';
 import VOCDetailView from './components/VOCDetailView.js';
 import MasterDataCenter from './components/MasterDataCenter.js';
 import { User, VOCTicket } from './types.js';
-import { t } from './locales/id.js';
+import { t, formatDateTimeWIB } from './locales/id.js';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [currentTime, setCurrentTime] = useState<Date>(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 10000);
+    return () => clearInterval(timer);
+  }, []);
   const [currentRoute, setCurrentRoute] = useState<string>('dashboard');
   const [editingTicketNumber, setEditingTicketNumber] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => localStorage.getItem('sidebar_collapsed') === 'true');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('sidebar_collapsed', sidebarCollapsed ? 'true' : 'false');
@@ -299,6 +306,7 @@ export default function App() {
 
   // Logout session
   const handleLogout = async () => {
+    setMobileMenuOpen(false);
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
       setUser(null);
@@ -312,6 +320,7 @@ export default function App() {
   const navigateTo = (route: string, ticketNum: string | null = null) => {
     setEditingTicketNumber(ticketNum);
     setCurrentRoute(route);
+    setMobileMenuOpen(false);
   };
 
   // If customer is accessing public feedback page
@@ -534,25 +543,130 @@ export default function App() {
         </div>
       </aside>
 
+      {/* MOBILE DRAWER (SLIDE-IN MENU FOR MOBILE <768px) */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          {/* Overlay Backdrop */}
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+
+          {/* Drawer Sidebar */}
+          <aside className="relative w-72 max-w-[85vw] bg-white h-full shadow-2xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-300">
+            <div className="space-y-6 p-5 overflow-y-auto">
+              {/* Header inside mobile drawer */}
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-xl flex items-center justify-center shadow-xs shrink-0">
+                    <Truck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h1 className="text-sm font-bold tracking-tight text-slate-900 leading-none">{t.app.title}</h1>
+                    <span className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">{t.app.enterprisePortal}</span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  title="Close Menu"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Navigation Items */}
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 block mb-2">Workspace</span>
+                <nav className="space-y-1">
+                  {sidebarNavItems.map(item => {
+                    const Icon = item.icon;
+                    const isActive = currentRoute === item.id || (item.id === 'registry' && currentRoute === 'wizard');
+
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => navigateTo(item.id)}
+                        className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            </div>
+
+            {/* Mobile Footer with User & Logout */}
+            <div className="border-t border-slate-200/60 bg-slate-50/50 p-4 space-y-3 shrink-0">
+              <div className="flex items-center gap-3 px-1" title={`${user.full_name || user.username} (@${user.username})`}>
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center uppercase text-xs shrink-0">
+                  {(user.full_name || user.username).slice(0, 2)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-xs font-bold text-slate-950 block truncate leading-tight">{user.full_name || user.username}</span>
+                  <span className="text-[10px] text-slate-400 font-medium block truncate font-mono">@{user.username}</span>
+                  <span className="text-[10px] text-blue-600 font-bold uppercase tracking-wide truncate block mt-0.5">{user.role}</span>
+                </div>
+              </div>
+
+              <div className="text-[10px] text-slate-500 space-y-1.5 font-medium bg-white border border-slate-200/60 p-3 rounded-xl shadow-xs">
+                <div className="flex justify-between items-center">
+                  <span>{t.form.branch}:</span>
+                  <span className="text-slate-800 font-bold bg-slate-100 px-1.5 py-0.5 rounded-md text-[9px] uppercase">{user.branch}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span>Area:</span>
+                  <span className="text-slate-800 font-semibold">{user.area}</span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleLogout}
+                className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 border border-rose-200/60 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>{t.menus.logout}</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* MAIN SCREEN CANVAS */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar header */}
-        <header className="h-16 bg-white border-b border-slate-200/60 px-8 flex items-center justify-between shrink-0 no-print">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-semibold text-slate-400">{t.app.carePortal}</span>
-            <span className="text-slate-300">/</span>
+        <header className="h-16 bg-white border-b border-slate-200/60 px-4 md:px-8 flex items-center justify-between shrink-0 no-print">
+          <div className="flex items-center gap-2">
+            {/* Mobile Hamburger Toggle Button */}
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="md:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer border border-slate-200/80 mr-1"
+              title="Open Menu"
+              aria-label="Open Navigation Menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <span className="text-xs font-semibold text-slate-400 hidden sm:inline">{t.app.carePortal}</span>
+            <span className="text-slate-300 hidden sm:inline">/</span>
             <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider bg-slate-100 px-2 py-0.5 rounded-md">
               {currentRoute === 'dashboard' ? t.menus.dashboard : sidebarNavItems.find(item => item.id === currentRoute)?.label || currentRoute.toUpperCase()}
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <span className="px-2.5 py-1 bg-slate-50 text-slate-500 rounded-lg border border-slate-200/60 text-[10px] font-mono select-none hidden md:inline-block">
-              🕒 UTC: {new Date().toISOString().slice(11, 16)}
+              🕒 WIB (UTC+7): {formatDateTimeWIB(currentTime).split(' ')[1] || ''}
             </span>
             <div className="h-4 w-[1px] bg-slate-200 hidden md:block"></div>
             <span className="text-xs font-medium text-slate-500">
-              Department: <span className="font-bold text-slate-800">{user.department || 'Customer Care'}</span>
+              <span className="hidden sm:inline">Department: </span><span className="font-bold text-slate-800">{user.department || 'Customer Care'}</span>
             </span>
           </div>
         </header>

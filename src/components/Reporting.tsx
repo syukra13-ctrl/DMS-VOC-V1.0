@@ -3,6 +3,7 @@ import {
   FileText, FileSpreadsheet, Printer, TrendingUp, MapPin, Award,
   CheckCircle2, Clock, Users, ChevronRight, Info, Filter
 } from 'lucide-react';
+import ExcelJS from 'exceljs';
 import { VOCTicket } from '../types.js';
 import { formatDateTimeWIB } from '../locales/id.js';
 
@@ -170,53 +171,91 @@ export default function Reporting({
     window.print();
   };
 
-  const handleExportCSV = () => {
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += `DUTA MITRA SOLUSINDO LAPORAN OPERASIONAL - RINGKASAN ${activeReport.toUpperCase()}\r\n`;
-    csvContent += `Dibuat Pada,${formatDateTimeWIB(new Date())}\r\n`;
-    csvContent += `Memakai Filter Aktif,${useFilteredData ? 'YA' : 'TIDAK'}\r\n`;
-    csvContent += `Jumlah Data Evaluasi,${activeDataset.length}\r\n\r\n`;
+  const handleExportExcel = async () => {
+    try {
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet(`Laporan ${activeReport.toUpperCase()}`);
 
-    if (activeReport === 'monthly') {
-      csvContent += "Periode Bulan,Total Kasus Diterima,Kasus Aktif (Open),Kasus Selesai (Closed),Pelanggaran SLA\r\n";
-      reportsData.monthlyReport.forEach(r => {
-        csvContent += `${r.month},${r.total},${r.open},${r.closed},${r.overSla}\r\n`;
+      // Set grid lines and freeze header row
+      worksheet.views = [{ state: 'frozen', ySplit: 1, showGridLines: true }];
+
+      let headers: string[] = [];
+      let rows: (string | number)[][] = [];
+
+      if (activeReport === 'monthly') {
+        headers = ['Periode Bulan', 'Total Kasus Diterima', 'Kasus Aktif (Open)', 'Kasus Selesai (Closed)', 'Pelanggaran SLA'];
+        rows = reportsData.monthlyReport.map(r => [r.month, r.total, r.open, r.closed, r.overSla]);
+      } else if (activeReport === 'branch') {
+        headers = ['Kantor Cabang', 'Total Keluhan', 'Kasus Aktif', 'Selesai', 'Melanggar SLA', 'Rata-rata Waktu Resolusi (Jam)'];
+        rows = reportsData.branchReport.map(r => {
+          const avg = r.resCount > 0 ? Number((r.totalResTimeMs / (r.resCount * 3600 * 1000)).toFixed(1)) : 0;
+          return [r.branch, r.total, r.open, r.closed, r.overSla, avg];
+        });
+      } else if (activeReport === 'smart') {
+        headers = ['Pilar Nilai SMART', 'Total Kasus', 'Kasus Aktif', 'Kasus Selesai', 'Melanggar SLA'];
+        rows = reportsData.smartReport.map(r => [r.value, r.total, r.open, r.closed, r.overSla]);
+      } else if (activeReport === 'sla') {
+        headers = ['Parameter Metrik SLA', 'Nilai Pengukuran'];
+        rows = [
+          ['Respons Memenuhi SLA (MET)', reportsData.slaOverall.totalMetResponse],
+          ['Respons Melanggar SLA (OVER SLA)', reportsData.slaOverall.totalOverResponse],
+          ['Rata-rata Durasi Respons', `${reportsData.slaOverall.avgResponseTimeHrs} Jam`],
+          ['Resolusi Memenuhi SLA (MET)', reportsData.slaOverall.totalMetResolution],
+          ['Resolusi Melanggar SLA (OVER SLA)', reportsData.slaOverall.totalOverResolution],
+          ['Rata-rata Durasi Resolusi', `${reportsData.slaOverall.avgResolutionTimeHrs} Jam`]
+        ];
+      } else if (activeReport === 'customer') {
+        headers = ['Akun Customer/Klien', 'Total Insiden', 'Kasus Aktif', 'Kasus Selesai', 'Melanggar SLA', 'Rata-rata Rating CSAT (1-5 Bintang)'];
+        rows = reportsData.customerReport.map(r => {
+          const avgRating = r.ratingCount > 0 ? Number((r.totalRating / r.ratingCount).toFixed(1)) : 'Tertunda';
+          return [r.customer, r.total, r.open, r.closed, r.overSla, avgRating];
+        });
+      }
+
+      // Add styled header row
+      const headerRow = worksheet.addRow(headers);
+      headerRow.height = 24;
+      headerRow.eachCell(cell => {
+        cell.font = { name: 'Inter', size: 10, bold: true, color: { argb: 'FFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '1E293B' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
       });
-    } else if (activeReport === 'branch') {
-      csvContent += "Kantor Cabang,Total Keluhan,Kasus Aktif,Selesai,Melanggar SLA,Rata-rata Waktu Resolusi (Jam)\r\n";
-      reportsData.branchReport.forEach(r => {
-        const avg = r.resCount > 0 ? (r.totalResTimeMs / (r.resCount * 3600 * 1000)).toFixed(1) : '0';
-        csvContent += `${r.branch},${r.total},${r.open},${r.closed},${r.overSla},${avg}\r\n`;
+
+      // Add data rows
+      rows.forEach(r => {
+        const row = worksheet.addRow(r);
+        row.height = 20;
+        row.eachCell((cell, colNum) => {
+          cell.font = { name: 'Inter', size: 9 };
+          cell.alignment = { vertical: 'middle', horizontal: colNum === 1 ? 'left' : 'center' };
+        });
       });
-    } else if (activeReport === 'smart') {
-      csvContent += "Pilar Nilai SMART,Total Kasus,Kasus Aktif,Kasus Selesai,Melanggar SLA\r\n";
-      reportsData.smartReport.forEach(r => {
-        csvContent += `${r.value},${r.total},${r.open},${r.closed},${r.overSla}\r\n`;
+
+      // Auto-fit column widths
+      worksheet.columns.forEach((col, idx) => {
+        let maxLen = headers[idx] ? headers[idx].length : 12;
+        rows.forEach(r => {
+          const valStr = String(r[idx] ?? '');
+          if (valStr.length > maxLen) maxLen = valStr.length;
+        });
+        col.width = Math.max(maxLen + 4, 15);
       });
-    } else if (activeReport === 'sla') {
-      csvContent += "Parameter Metrik SLA,Nilai Pengukuran\r\n";
-      csvContent += `Respons Memenuhi SLA (MET),${reportsData.slaOverall.totalMetResponse}\r\n`;
-      csvContent += `Respons Melanggar SLA (OVER SLA),${reportsData.slaOverall.totalOverResponse}\r\n`;
-      csvContent += `Rata-rata Durasi Respons,${reportsData.slaOverall.avgResponseTimeHrs} Jam\r\n`;
-      csvContent += `Resolusi Memenuhi SLA (MET),${reportsData.slaOverall.totalMetResolution}\r\n`;
-      csvContent += `Resolusi Melanggar SLA (OVER SLA),${reportsData.slaOverall.totalOverResolution}\r\n`;
-      csvContent += `Rata-rata Durasi Resolusi,${reportsData.slaOverall.avgResolutionTimeHrs} Jam\r\n`;
-    } else if (activeReport === 'customer') {
-      csvContent += "Akun Customer/Klien,Total Insiden,Kasus Aktif,Kasus Selesai,Melanggar SLA,Rata-rata Rating CSAT (1-5 Bintang)\r\n";
-      reportsData.customerReport.forEach(r => {
-        const avgRating = r.ratingCount > 0 ? (r.totalRating / r.ratingCount).toFixed(1) : 'Tertunda';
-        csvContent += `"${r.customer}",${r.total},${r.open},${r.closed},${r.overSla},${avgRating}\r\n`;
-      });
+
+      // Generate buffer & trigger download
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Laporan_${activeReport.toUpperCase()}_${Date.now()}.xlsx`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+
+      onShowToast(`Laporan ${activeReport.toUpperCase()} berhasil diekspor ke Excel (.xlsx)`, 'success');
+    } catch (err: any) {
+      console.error('Export Excel error:', err);
+      onShowToast(`Gagal mengekspor Excel: ${err.message}`, 'error');
     }
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `DUTA_MITRA_SOLUSINDO_Laporan_${activeReport}_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    onShowToast(`Laporan ${activeReport.toUpperCase()} berhasil diekspor ke CSV.`, 'success');
   };
 
   return (
@@ -290,8 +329,8 @@ export default function Reporting({
           </button>
 
           <button
-            onClick={handleExportCSV}
-            className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold transition-all flex items-center gap-1.5"
+            onClick={handleExportExcel}
+            className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
             Ekspor Excel

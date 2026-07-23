@@ -26,6 +26,7 @@ export default function NotificationCenter({ currentUser, onShowToast, onNavigat
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const fetchNotifications = async () => {
+    setLoading(true);
     try {
       const res = await fetch('/api/notifications');
       if (res.ok) {
@@ -36,6 +37,8 @@ export default function NotificationCenter({ currentUser, onShowToast, onNavigat
       }
     } catch (err) {
       console.error('Error fetching notifications:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -208,7 +211,13 @@ export default function NotificationCenter({ currentUser, onShowToast, onNavigat
 
           {/* Alerts Scrollable Feed Container */}
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[250px] max-h-[350px]">
-            {filteredNotifications.length === 0 ? (
+            {loading ? (
+              <div className="space-y-2.5 animate-pulse">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="p-3 bg-slate-50 border border-slate-100 rounded-xl h-16" />
+                ))}
+              </div>
+            ) : filteredNotifications.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 text-slate-400 text-center gap-2">
                 <Bell className="w-8 h-8 text-slate-200" />
                 <div>

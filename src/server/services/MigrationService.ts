@@ -378,15 +378,7 @@ export class MigrationService {
           });
         }
       }
-      // 8. Update MasterPriority & MasterSla tables (Simplify to 2 levels: LOW 24h/24h, HIGH 24h/48h)
-      await prisma.$executeRawUnsafe(`DELETE FROM "MasterPriority" WHERE "priority" IN ('CRITICAL', 'MEDIUM')`).catch(() => {});
-      await prisma.$executeRawUnsafe(`
-        INSERT INTO "MasterPriority" ("priority", "response_sla_hours", "resolution_sla_hours", "status", "created_at", "updated_at")
-        VALUES 
-          ('LOW', 24, 24, 'ACTIVE', NOW(), NOW()), 
-          ('HIGH', 24, 48, 'ACTIVE', NOW(), NOW())
-        ON CONFLICT ("priority") DO UPDATE SET "response_sla_hours" = EXCLUDED."response_sla_hours", "resolution_sla_hours" = EXCLUDED."resolution_sla_hours"
-      `).catch(() => {});
+      // 8. Update MasterSla table (Simplify to 2 levels: LOW 24h/24h, HIGH 24h/48h)
 
       await prisma.$executeRawUnsafe(`DELETE FROM "MasterSla" WHERE "priority" IN ('CRITICAL', 'MEDIUM')`).catch(() => {});
       await prisma.$executeRawUnsafe(`

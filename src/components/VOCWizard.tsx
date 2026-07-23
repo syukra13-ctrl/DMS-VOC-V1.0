@@ -18,7 +18,6 @@ interface VOCWizardProps {
 
 export default function VOCWizard({ user, onShowToast, onNavigate, editingTicketNumber, tickets = [], onUpdateTicket }: VOCWizardProps) {
   const [localEditingTicketNumber, setLocalEditingTicketNumber] = useState<string | null>(editingTicketNumber || null);
-  const [backupTicketData, setBackupTicketData] = useState<any>(null);
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [loading, setLoading] = useState(false);
 
@@ -209,7 +208,6 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
           ticket.root_cause_category = 'Human Error';
         }
         setTicketData(ticket);
-        setBackupTicketData(JSON.parse(JSON.stringify(ticket)));
         setTimeline(ticket.timeline || []);
         setApprovals(ticket.approvals || []);
         return;
@@ -239,7 +237,6 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
               ticket.root_cause_category = 'Human Error';
             }
             setTicketData(ticket);
-            setBackupTicketData(JSON.parse(JSON.stringify(ticket)));
             setTimeline(data.timeline || []);
             setApprovals(data.approvals || []);
           } else {
@@ -351,7 +348,6 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
           const data = json.success ? json.data : json;
           const ticketVal = data.ticket || data;
           setTicketData(ticketVal);
-          setBackupTicketData(JSON.parse(JSON.stringify(ticketVal)));
           setLocalEditingTicketNumber(ticketVal.voc_number);
           if (onUpdateTicket) onUpdateTicket(ticketVal);
           
@@ -380,7 +376,6 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
           const data = json.success ? json.data : json;
           const ticketVal = data.ticket || data;
           setTicketData(ticketVal);
-          setBackupTicketData(JSON.parse(JSON.stringify(ticketVal)));
           if (onUpdateTicket) onUpdateTicket(ticketVal);
 
           if (stepToSave === 1) {

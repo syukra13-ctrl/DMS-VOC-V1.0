@@ -11,7 +11,6 @@ interface DatabaseManagementProps {
 }
 
 export default function DatabaseManagement({ user, onShowToast }: DatabaseManagementProps) {
-  const [config, setConfig] = useState<any>(null);
   const [postgresConfig, setPostgresConfig] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [migrating, setMigrating] = useState(false);
@@ -21,24 +20,11 @@ export default function DatabaseManagement({ user, onShowToast }: DatabaseManage
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch both metadata/config, postgres status, and audit logs
+  // Fetch postgres status and audit logs
   const fetchData = async () => {
     setLoading(true);
-    
-    // 1. Fetch metadata config
-    try {
-      const resMeta = await fetch('/api/sheets/metadata');
-      if (resMeta.ok) {
-        const json = await resMeta.json();
-        if (json.config) {
-          setConfig(json.config);
-        }
-      }
-    } catch (err) {
-      console.error('Error loading metadata config:', err);
-    }
 
-    // 2. Fetch postgres status
+    // 1. Fetch postgres status
     try {
       const resPg = await fetch('/api/database/status');
       if (resPg.ok) {
