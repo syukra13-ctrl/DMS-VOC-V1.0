@@ -147,17 +147,23 @@ app.use('/api', (req: express.Request, res: express.Response, next: express.Next
   next();
 });
 
-// Helper: Extract session from cookies (stateless JWT)
+// Helper: Extract session from cookies or Authorization header (stateless JWT)
 async function getSessionUser(req: express.Request): Promise<{ username: string; role: string; permissions: string[] } | null> {
-  const cookieHeader = req.headers.cookie;
-  if (!cookieHeader) return null;
+  let sessionToken: string | undefined;
 
-  const sessionCookie = cookieHeader
-    .split('; ')
-    .find(row => row.startsWith('session_token='))
-    ?.split('=')[1];
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    sessionToken = authHeader.substring(7);
+  }
 
-  if (!sessionCookie) return null;
+  if (!sessionToken && req.headers.cookie) {
+    sessionToken = req.headers.cookie
+      .split('; ')
+      .find(row => row.startsWith('session_token='))
+      ?.split('=')[1];
+  }
+
+  if (!sessionToken) return null;
 
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET environment variable is missing.');
@@ -165,7 +171,7 @@ async function getSessionUser(req: express.Request): Promise<{ username: string;
 
   let decoded: any;
   try {
-    decoded = jwt.verify(sessionCookie, process.env.JWT_SECRET);
+    decoded = jwt.verify(sessionToken, process.env.JWT_SECRET);
   } catch (err) {
     Logger.warn('JWT verification failed: ' + (err as Error).message);
     return null;
@@ -207,6 +213,62 @@ const requireAuth = async (req: express.Request, res: express.Response, next: ex
   next();
 };
 
+const defaultRolePermissions: Record<string, string[]> = {
+  'Administrator': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'view_master_data', 'view_system_security',
+    'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'delete_voc',
+    'manage_master_data',
+    'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history', 'restore_backup',
+    'export_reports', 'import_voc_bulk', 'view_customer_feedback',
+    'assign_ticket_to_ol'
+  ],
+  'Function Head': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+  ],
+  'Koordinator Area': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+  ],
+  'Driver Coordinator': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+  ],
+  'Operation Lead': [
+    'view_dashboard', 'view_voc_registry', 'create_voc', 'edit_step1', 'edit_step2', 'edit_step3'
+  ]
+};
+
+function userHasPermission(user: any, permissionKey: string): boolean {
+  if (!user) return false;
+
+  const userPerms = (Array.isArray(user.permissions) && user.permissions.length > 0)
+    ? user.permissions
+    : (defaultRolePermissions[user.role] || []);
+
+  if (userPerms.includes(permissionKey)) return true;
+
+  // Bidirectional legacy mapping
+  const legacyMap: Record<string, string[]> = {
+    'create_voc': ['Create VOC'],
+    'approve_reject_voc': ['Approve VOC'],
+    'manage_operators': ['Manage Users'],
+    'manage_rbac': ['Manage Users'],
+    'view_audit_log': ['View Logs'],
+    'view_login_history': ['View Logs'],
+    'export_reports': ['Export Reports'],
+    'edit_step1': ['Edit Wizard Step 1'],
+    'edit_step2': ['Edit Wizard Step 2'],
+    'edit_step3': ['Edit Wizard Step 3'],
+    'view_dashboard': ['View Dashboard'],
+    'Create VOC': ['create_voc'],
+    'Approve VOC': ['approve_reject_voc'],
+    'Manage Users': ['manage_operators', 'manage_rbac'],
+    'View Logs': ['view_audit_log', 'view_login_history'],
+    'Export Reports': ['export_reports']
+  };
+
+  const aliases = legacyMap[permissionKey] || [];
+  return aliases.some(alias => userPerms.includes(alias));
+}
+
 // Middleware: Role/Permission authorization check
 const requirePermission = (permission: string) => {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -215,7 +277,7 @@ const requirePermission = (permission: string) => {
       res.status(401).json({ success: false, message: 'Unauthorized.', errors: ['UNAUTHORIZED'] });
       return;
     }
-    if (user.role === 'Administrator' || user.permissions.includes(permission)) {
+    if (userHasPermission(user, permission)) {
       next();
     } else {
       res.status(403).json({ 
@@ -487,6 +549,7 @@ app.post('/api/auth/login', async (req, res) => {
       success: true,
       message: 'Authentication successful.',
       data: {
+        token: sessionToken,
         username: user.username,
         full_name: user.full_name || user.username,
         employee_id: user.employee_id,
@@ -1772,7 +1835,7 @@ app.get('/api/reports/excel', requireAuth, async (req, res) => {
 });
 
 // Restore database from Excel Upload
-app.post('/api/reports/restore', requireAuth, upload.single('backup_file'), async (req, res) => {
+app.post('/api/reports/restore', requireAuth, requirePermission('restore_backup'), upload.single('backup_file'), async (req, res) => {
   const username = (req as any).user.username;
   if (!req.file) {
     res.status(400).json({ success: false, message: 'No backup file selected.', errors: ['NO_FILE'] });
@@ -1953,6 +2016,38 @@ app.delete('/api/admin/users/:username', requireAuth, requirePermission('Manage 
   }
 });
 
+// Run RBAC migration across all existing database users
+app.post('/api/admin/migrate-rbac', requireAuth, async (req, res) => {
+  try {
+    const report = await MigrationService.migrateAllUsersRbac();
+    masterCache.clear();
+    await PrismaService.logEvent((req as any).user.username, 'MIGRATE_RBAC', 'ADMIN_MODULE', `Migrated ${report.length} database users to 21-permission RBAC structure`);
+    res.json({
+      success: true,
+      message: `Migrated ${report.length} users in PostgreSQL database successfully.`,
+      userCount: report.length,
+      data: report
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Fetch RBAC summary matrix for all database users
+app.get('/api/admin/rbac-summary', requireAuth, async (req, res) => {
+  try {
+    const report = await MigrationService.migrateAllUsersRbac();
+    res.json({
+      success: true,
+      message: 'Fetched RBAC user migration summary report',
+      userCount: report.length,
+      data: report
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 
 // Global API Error Handler Middleware (Never leak stack traces in production)
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -1978,6 +2073,7 @@ async function startServer() {
     await prisma.$queryRaw`SELECT 1`;
     Logger.info('✓ PostgreSQL Connected');
     Logger.info('✓ Prisma Ready');
+    isInitializing = false;
   } catch (err: any) {
     Logger.error('❌ PostgreSQL Connection Failed:', err.message);
     Logger.error('[CRITICAL STARTUP ERROR] Database is unavailable. Exiting startup.');

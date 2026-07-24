@@ -56,7 +56,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
 
   const getReviewerRole = (reviewerName: string) => {
     if (!reviewerName) return '—';
-    const nameLower = reviewerName.toLowerCase();
+    const nameLower = (reviewerName || '').toLowerCase();
     if (nameLower.includes('head') || nameLower.includes('mgr') || nameLower.includes('manager')) {
       return 'Function Head';
     }

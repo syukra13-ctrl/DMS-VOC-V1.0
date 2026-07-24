@@ -86,9 +86,10 @@ export default function SlaDashboard({ user, onShowToast, onNavigate }: SlaDashb
   // - Function Head sees: Pending Review, RETURNED
   // - Operation Lead & Admin sees: ALL
   const myTasks = tickets.filter(t => {
-    const matchSearch = t.voc_number.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                        (t.driver_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                        (t.customer || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const term = (searchTerm || '').toLowerCase();
+    const matchSearch = (t.voc_number || '').toLowerCase().includes(term) || 
+                        (t.driver_name || '').toLowerCase().includes(term) ||
+                        (t.customer || '').toLowerCase().includes(term);
     const matchPriority = priorityFilter === 'All' || t.priority === priorityFilter;
     const matchStatus = statusFilter === 'All' || t.status === statusFilter;
 

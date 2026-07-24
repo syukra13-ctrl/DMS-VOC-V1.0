@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { VOCTicket, User, TimelineEntry } from '../types.js';
 import { t, translateStatus, translatePriority, formatDate } from '../locales/id.js';
+import { hasPermission } from '../utils/rbac.js';
 
 interface VOCWizardProps {
   user: User;
@@ -292,7 +293,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         if (payload.voc_type === 'Komplain' && !payload.category) {
           errors.push('Kategori VOC');
         }
-        if (user.role === 'Administrator' && !payload.operation_lead) {
+        if ((hasPermission(user, 'assign_ticket_to_ol') || user.role === 'Administrator') && !payload.operation_lead) {
           errors.push('Operation Lead');
         }
 
@@ -740,9 +741,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
 
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1">
-                        {user.role === 'Administrator' ? 'Assign ke Operation Lead *' : `${t.form.operation_lead} *`}
+                        {(hasPermission(user, 'assign_ticket_to_ol') || user.role === 'Administrator') ? 'Assign ke Operation Lead *' : `${t.form.operation_lead} *`}
                       </label>
-                      {user.role === 'Administrator' ? (
+                      {(hasPermission(user, 'assign_ticket_to_ol') || user.role === 'Administrator') ? (
                         <select
                           required
                           value={
@@ -1055,7 +1056,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                           <div className="p-4 bg-white border border-slate-150 rounded-xl flex items-center justify-between gap-4 shadow-xs">
                             <div className="flex items-center gap-3 overflow-hidden">
                               {/* Preview thumbnail or icon */}
-                              {!ticketData.attachment_url.toLowerCase().endsWith('.pdf') ? (
+                              {!(ticketData.attachment_url || '').toLowerCase().endsWith('.pdf') ? (
                                 <a href={ticketData.attachment_url} target="_blank" rel="noreferrer" className="shrink-0 group relative block">
                                   <img
                                     src={ticketData.attachment_url}

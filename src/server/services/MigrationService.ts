@@ -1,5 +1,6 @@
 import { getPrismaClient, isPrismaActive } from '../dbPrisma.js';
 import { getInitialDatabaseStructure, generateUUID } from '../db.js';
+import { repos } from './PrismaService.js';
 
 export interface MigrationLog {
   timestamp: string;
@@ -400,9 +401,117 @@ export class MigrationService {
       const updatedMediumToLow = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "priority" = 'LOW' WHERE "priority" = 'MEDIUM' OR "priority" = 'Low' OR "priority" = 'Medium'`);
       console.log(`[POSTGRES_UPDATES] Updated ${updatedMediumToLow} records from MEDIUM to LOW.`);
 
-      console.log('[POSTGRES_UPDATES] Completed status, role name, and priority updates.');
+      // 10. Run RBAC user migration for all database users
+      await MigrationService.migrateAllUsersRbac();
+
+      console.log('[POSTGRES_UPDATES] Completed status, role name, priority, and RBAC migration.');
     } catch (err: any) {
       console.error('[POSTGRES_UPDATES] Error updating postgres statuses/roles:', err.message);
+    }
+  }
+
+  /**
+   * Migrate all existing users in MASTER_USER database table to the new 21-permission RBAC structure
+   */
+  public static async migrateAllUsersRbac(): Promise<Array<{
+    username: string;
+    full_name: string;
+    role: string;
+    employee_id: string;
+    permissions: Record<string, boolean>;
+    activePermissionKeys: string[];
+  }>> {
+    const all21Permissions = [
+      'view_dashboard', 'view_voc_registry', 'view_reports', 'view_master_data', 'view_system_security',
+      'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'delete_voc',
+      'manage_master_data', 'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history', 'restore_backup',
+      'export_reports', 'import_voc_bulk', 'view_customer_feedback', 'assign_ticket_to_ol'
+    ];
+
+    try {
+      console.log('[RBAC_MIGRATION] Syncing MASTER_PERMISSION table with 21 codes...');
+      const initialDb = getInitialDatabaseStructure();
+      if (initialDb.MASTER_PERMISSION && Array.isArray(initialDb.MASTER_PERMISSION)) {
+        for (const permObj of initialDb.MASTER_PERMISSION) {
+          try {
+            const exists = await repos.MASTER_PERMISSION.findOne('code', permObj.code);
+            if (exists) {
+              await repos.MASTER_PERMISSION.update('code', permObj.code, permObj);
+            } else {
+              await repos.MASTER_PERMISSION.create(permObj);
+            }
+          } catch (pErr) {
+            // Ignore if duplicate or minor conflict
+          }
+        }
+      }
+
+      console.log('[RBAC_MIGRATION] Fetching all users from database...');
+      const allUsers = await repos.MASTER_USER.findAll();
+      console.log(`[RBAC_MIGRATION] Found ${allUsers.length} user records to migrate.`);
+
+      const resultReport = [];
+
+      for (const u of allUsers) {
+        let standardizedRole = u.role || 'Operation Lead';
+        
+        // Standardize legacy role names
+        if (['Section Head', 'sec_head', 'Function Head', 'Function_Head'].includes(standardizedRole)) {
+          standardizedRole = 'Function Head';
+        } else if (['Driver Coordinator', 'driver_coord', 'Koordinator Area', 'Area_Coordinator'].includes(standardizedRole)) {
+          standardizedRole = 'Koordinator Area';
+        } else if (['Administrator', 'admin', 'Root'].includes(standardizedRole) || u.username === 'admin') {
+          standardizedRole = 'Administrator';
+        } else if (['Operation Lead', 'op_lead', 'Operational_Lead'].includes(standardizedRole)) {
+          standardizedRole = 'Operation Lead';
+        }
+
+        // Map role to target default permission keys
+        let targetPermissions: string[] = [];
+        if (standardizedRole === 'Administrator') {
+          targetPermissions = [...all21Permissions];
+        } else if (['Function Head', 'Koordinator Area'].includes(standardizedRole)) {
+          targetPermissions = [
+            'view_dashboard', 'view_voc_registry', 'view_reports',
+            'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc',
+            'view_customer_feedback', 'export_reports'
+          ];
+        } else if (standardizedRole === 'Operation Lead') {
+          targetPermissions = [
+            'view_dashboard', 'view_voc_registry', 'create_voc',
+            'edit_step1', 'edit_step2', 'edit_step3'
+          ];
+        } else {
+          targetPermissions = ['view_dashboard', 'view_voc_registry'];
+        }
+
+        // Save into PostgreSQL database for this specific user
+        await repos.MASTER_USER.update('username', u.username, {
+          role: standardizedRole,
+          permissions: targetPermissions
+        });
+
+        // Build status dictionary for all 21 permissions
+        const permBooleanMap: Record<string, boolean> = {};
+        for (const permKey of all21Permissions) {
+          permBooleanMap[permKey] = targetPermissions.includes(permKey);
+        }
+
+        resultReport.push({
+          username: u.username,
+          full_name: u.full_name || u.username,
+          role: standardizedRole,
+          employee_id: u.employee_id || 'N/A',
+          permissions: permBooleanMap,
+          activePermissionKeys: targetPermissions
+        });
+      }
+
+      console.log(`[RBAC_MIGRATION] Successfully migrated ${resultReport.length} users in database.`);
+      return resultReport;
+    } catch (err: any) {
+      console.error('[RBAC_MIGRATION] Migration failed:', err.message);
+      throw err;
     }
   }
 }

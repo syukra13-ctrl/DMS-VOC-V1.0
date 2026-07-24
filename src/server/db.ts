@@ -40,7 +40,12 @@ export function getInitialDatabaseStructure() {
         status: "ACTIVE",
         failed_attempts: 0,
         locked_until: null,
-        permissions: ["View Dashboard", "Create VOC", "Edit Wizard Step 1", "Edit Wizard Step 2", "Edit Wizard Step 3", "Edit Wizard Step 4", "Approve VOC", "Manage Users", "View Logs", "Export Reports"]
+        permissions: [
+          'view_dashboard', 'view_voc_registry', 'view_reports', 'view_master_data', 'view_system_security',
+          'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'delete_voc',
+          'manage_master_data', 'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history', 'restore_backup',
+          'export_reports', 'import_voc_bulk', 'view_customer_feedback', 'assign_ticket_to_ol'
+        ]
       },
       {
         employee_id: "EMP-002",
@@ -54,7 +59,11 @@ export function getInitialDatabaseStructure() {
         status: "ACTIVE",
         failed_attempts: 0,
         locked_until: null,
-        permissions: ["View Dashboard", "Edit Wizard Step 2", "Edit Wizard Step 4", "Approve VOC", "View Logs", "Export Reports"]
+        permissions: [
+          'view_dashboard', 'view_voc_registry', 'view_reports',
+          'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc',
+          'view_customer_feedback', 'export_reports'
+        ]
       },
       {
         employee_id: "EMP-003",
@@ -68,7 +77,10 @@ export function getInitialDatabaseStructure() {
         status: "ACTIVE",
         failed_attempts: 0,
         locked_until: null,
-        permissions: ["View Dashboard", "Create VOC", "Edit Wizard Step 1", "Edit Wizard Step 2", "Edit Wizard Step 4", "Export Reports"]
+        permissions: [
+          'view_dashboard', 'view_voc_registry', 'create_voc',
+          'edit_step1', 'edit_step2', 'edit_step3'
+        ]
       },
       {
         employee_id: "EMP-004",
@@ -82,7 +94,11 @@ export function getInitialDatabaseStructure() {
         status: "ACTIVE",
         failed_attempts: 0,
         locked_until: null,
-        permissions: ["View Dashboard", "Edit Wizard Step 2", "Edit Wizard Step 3", "Approve VOC", "Export Reports"]
+        permissions: [
+          'view_dashboard', 'view_voc_registry', 'view_reports',
+          'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc',
+          'view_customer_feedback', 'export_reports'
+        ]
       }
     ],
     MASTER_BRANCH: [
@@ -167,16 +183,27 @@ export function getInitialDatabaseStructure() {
       { name: "Customer", dashboard_view: "NONE", can_write: "FEEDBACK_ONLY" }
     ],
     MASTER_PERMISSION: [
-      { code: "PERM-01", name: "View Dashboard" },
-      { code: "PERM-02", name: "Create VOC" },
-      { code: "PERM-03", name: "Edit Wizard Step 1" },
-      { code: "PERM-04", name: "Edit Wizard Step 2" },
-      { code: "PERM-05", name: "Edit Wizard Step 3" },
-      { code: "PERM-06", name: "Edit Wizard Step 4" },
-      { code: "PERM-07", name: "Approve VOC" },
-      { code: "PERM-08", name: "Manage Users" },
-      { code: "PERM-09", name: "View Logs" },
-      { code: "PERM-10", name: "Export Reports" }
+      { code: "PERM-01", name: "view_dashboard", category: "A. VISIBILITAS MENU", description: "Lihat Dashboard" },
+      { code: "PERM-02", name: "view_voc_registry", category: "A. VISIBILITAS MENU", description: "Lihat Registri VOC" },
+      { code: "PERM-03", name: "view_reports", category: "A. VISIBILITAS MENU", description: "Lihat Laporan & Analisis" },
+      { code: "PERM-04", name: "view_master_data", category: "A. VISIBILITAS MENU", description: "Lihat & Kelola Data Master" },
+      { code: "PERM-05", name: "view_system_security", category: "A. VISIBILITAS MENU", description: "Akses Keamanan Sistem" },
+      { code: "PERM-06", name: "create_voc", category: "B. AKSI TIKET VOC", description: "Buat Tiket VOC Baru" },
+      { code: "PERM-07", name: "edit_step1", category: "B. AKSI TIKET VOC", description: "Edit Step 1 (Registrasi)" },
+      { code: "PERM-08", name: "edit_step2", category: "B. AKSI TIKET VOC", description: "Edit Step 2 (Investigasi & Resolusi)" },
+      { code: "PERM-09", name: "edit_step3", category: "B. AKSI TIKET VOC", description: "Edit Step 3 (Penutupan & Bimbingan)" },
+      { code: "PERM-10", name: "approve_reject_voc", category: "B. AKSI TIKET VOC", description: "Persetujuan / Penolakan VOC" },
+      { code: "PERM-11", name: "delete_voc", category: "B. AKSI TIKET VOC", description: "Hapus Tiket VOC" },
+      { code: "PERM-12", name: "manage_master_data", category: "C. MASTER DATA", description: "Kelola & Edit Tabel Master Data" },
+      { code: "PERM-13", name: "manage_operators", category: "D. ADMINISTRASI SISTEM", description: "Kelola Akun Operator Sistem" },
+      { code: "PERM-14", name: "manage_rbac", category: "D. ADMINISTRASI SISTEM", description: "Kelola Hak Akses / Matriks RBAC" },
+      { code: "PERM-15", name: "view_audit_log", category: "D. ADMINISTRASI SISTEM", description: "Lihat Audit Log Aktivitas Sistem" },
+      { code: "PERM-16", name: "view_login_history", category: "D. ADMINISTRASI SISTEM", description: "Lihat Riwayat Log Masuk" },
+      { code: "PERM-17", name: "restore_backup", category: "D. ADMINISTRASI SISTEM", description: "Restorasi Cadangan Database" },
+      { code: "PERM-18", name: "export_reports", category: "E. DATA & LAPORAN", description: "Ekspor Laporan Bisnis" },
+      { code: "PERM-19", name: "import_voc_bulk", category: "E. DATA & LAPORAN", description: "Impor Bulk Tiket VOC" },
+      { code: "PERM-20", name: "view_customer_feedback", category: "E. DATA & LAPORAN", description: "Lihat Ulasan Pelanggan" },
+      { code: "PERM-21", name: "assign_ticket_to_ol", category: "F. KHUSUS ADMINISTRATOR", description: "Tugaskan Tiket ke Operation Lead" }
     ],
     VOC_HEADER: [
       {

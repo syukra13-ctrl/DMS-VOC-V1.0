@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   Users, Key, Shield, ShieldCheck, Trash2, Edit, Plus, X, Search, Clock,
-  Terminal, ShieldAlert, Check, RefreshCw, FileSpreadsheet, Lock
+  Terminal, ShieldAlert, Check, RefreshCw, FileSpreadsheet, Lock, RotateCcw
 } from 'lucide-react';
 import { User, AuditLog, LoginLog } from '../types.js';
 import { SkeletonLoader } from './SkeletonLoader.js';
+import { RBAC_CATEGORIES, getDefaultPermissionsForRole, hasPermission } from '../utils/rbac.js';
 
 interface AdminPanelProps {
   user: User;
@@ -20,7 +21,9 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchVal, setSearchVal] = useState('');
 
-  // Debounce search input (TASK 7)
+  const canManageRBAC = hasPermission(user, 'manage_rbac') || hasPermission(user, 'manage_operators');
+
+  // Debounce search input
   useEffect(() => {
     const handler = setTimeout(() => {
       setSearchQuery(searchVal);
@@ -41,30 +44,8 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
     area: 'Central',
     department: 'Customer Care',
     status: 'ACTIVE',
-    permissions: []
+    permissions: getDefaultPermissionsForRole('Operation Lead')
   });
-
-  const availablePermissions = [
-    "View Dashboard", "Create VOC", "Edit Wizard Step 1", "Edit Wizard Step 2",
-    "Edit Wizard Step 3", "Edit Wizard Step 4", "Approve VOC", "Manage Users",
-    "View Logs", "Export Reports"
-  ];
-
-  const translatePermission = (perm: string) => {
-    switch(perm) {
-      case "View Dashboard": return "Lihat Dashboard";
-      case "Create VOC": return "Buat VOC Baru";
-      case "Edit Wizard Step 1": return "Ubah Wizard Langkah 1";
-      case "Edit Wizard Step 2": return "Ubah Wizard Langkah 2";
-      case "Edit Wizard Step 3": return "Ubah Wizard Langkah 3";
-      case "Edit Wizard Step 4": return "Ubah Wizard Langkah 4";
-      case "Approve VOC": return "Setujui VOC (Function Head)";
-      case "Manage Users": return "Kelola Operator Sistem";
-      case "View Logs": return "Lihat Log Sistem";
-      case "Export Reports": return "Ekspor Laporan Bisnis";
-      default: return perm;
-    }
-  };
 
   // Fetch all users
   const fetchUsers = async () => {
@@ -108,15 +89,19 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
     }
   }, [activeTab]);
 
-  // Handle User form save
-  const handleUserSubmit = async (e: React.FormEvent) => {
+  // Handle Save User
+  const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      const isEdit = !!editingUsername;
-      const url = isEdit ? `/api/admin/users/${editingUsername}` : '/api/admin/users';
-      const method = isEdit ? 'PUT' : 'POST';
+    if (!userFormData.username || !userFormData.role) {
+      onShowToast('Nama pengguna dan peran sistem wajib diisi!', 'error');
+      return;
+    }
 
-      const res = await fetch(url, {
+    try {
+      const endpoint = editingUsername ? `/api/admin/users/${editingUsername}` : '/api/admin/users';
+      const method = editingUsername ? 'PUT' : 'POST';
+
+      const res = await fetch(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(userFormData)
@@ -155,47 +140,77 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
         onShowToast('Gagal menghapus akun operator', 'error');
       }
     } catch (err) {
-      onShowToast('Kesalahan menghubungkan ke server API', 'error');
+      onShowToast('Kesalahan koneksi jaringan', 'error');
     }
   };
 
-  // Toggle checklist permission
-  const handleTogglePermission = (perm: string) => {
+  // Role change handler in user modal
+  const handleRoleChange = (newRole: string) => {
+    const defaultPerms = getDefaultPermissionsForRole(newRole);
+    setUserFormData({
+      ...userFormData,
+      role: newRole,
+      permissions: defaultPerms
+    });
+  };
+
+  // Toggle single permission key
+  const handleTogglePermission = (permKey: string) => {
+    if (!canManageRBAC) return;
     const current = userFormData.permissions || [];
-    if (current.includes(perm)) {
-      setUserFormData({
-        ...userFormData,
-        permissions: current.filter((p: string) => p !== perm)
-      });
+    let updated: string[];
+    if (current.includes(permKey)) {
+      updated = current.filter((p: string) => p !== permKey);
     } else {
-      setUserFormData({
-        ...userFormData,
-        permissions: [...current, perm]
-      });
+      updated = [...current, permKey];
     }
+    setUserFormData({ ...userFormData, permissions: updated });
+  };
+
+  // Toggle category permissions (Select All / Deselect All)
+  const handleToggleCategory = (categoryKeys: string[]) => {
+    if (!canManageRBAC) return;
+    const current = userFormData.permissions || [];
+    const allInCatSelected = categoryKeys.every(k => current.includes(k));
+    let updated: string[];
+    if (allInCatSelected) {
+      updated = current.filter((p: string) => !categoryKeys.includes(p));
+    } else {
+      const set = new Set([...current, ...categoryKeys]);
+      updated = Array.from(set);
+    }
+    setUserFormData({ ...userFormData, permissions: updated });
+  };
+
+  // Reset to default permissions for current role
+  const handleApplyDefaultRolePermissions = () => {
+    if (!canManageRBAC) return;
+    const defaultPerms = getDefaultPermissionsForRole(userFormData.role);
+    setUserFormData({ ...userFormData, permissions: defaultPerms });
+    onShowToast(`Hak akses dikembalikan ke preset default role: ${userFormData.role}`, 'success');
   };
 
   // Filter logs or users based on query
   const getFilteredData = () => {
+    const q = (searchQuery || '').toLowerCase();
     if (activeTab === 'users') {
-      return usersList.filter(u => 
-        u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (u.full_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (u.employee_id || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        u.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        u.branch.toLowerCase().includes(searchQuery.toLowerCase())
+      return usersList.filter(u =>
+        (u.username || '').toLowerCase().includes(q) ||
+        (u.full_name || '').toLowerCase().includes(q) ||
+        (u.role || '').toLowerCase().includes(q) ||
+        (u.employee_id || '').toLowerCase().includes(q)
       );
     } else if (activeTab === 'sys_logs') {
-      return systemLogs.filter(l => 
-        l.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        l.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        l.detail.toLowerCase().includes(searchQuery.toLowerCase())
+      return systemLogs.filter(l =>
+        (l.operator || '').toLowerCase().includes(q) ||
+        (l.operation || '').toLowerCase().includes(q) ||
+        (l.details || '').toLowerCase().includes(q)
       );
     } else {
-      return loginLogs.filter(l => 
-        l.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        l.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        l.status.toLowerCase().includes(searchQuery.toLowerCase())
+      return loginLogs.filter(l =>
+        (l.username || '').toLowerCase().includes(q) ||
+        (l.status || '').toLowerCase().includes(q) ||
+        (l.ip_address || '').toLowerCase().includes(q)
       );
     }
   };
@@ -203,49 +218,47 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
   const filteredData = getFilteredData();
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner Control Section */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-100 shadow-xs">
+    <div className="space-y-6 font-sans no-print">
+      {/* Top Header Card */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <Shield className="w-5 h-5 text-blue-500" />
-            Portal Administrator Sistem
-          </h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Kelola operator sistem, konfigurasi hak akses keamanan, dan pantau log audit sistem secara transparan.
+          <div className="flex items-center gap-2">
+            <Shield className="w-6 h-6 text-blue-600" />
+            <h1 className="text-xl font-bold text-slate-800">Sistem Keamanan & Operator</h1>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Manajemen kredensial operator, pengawasan matriks RBAC (Role-Based Access Control), dan jejak audit log.
           </p>
         </div>
 
-        {/* Tab switcher buttons */}
-        <div className="flex gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200 shrink-0">
+        {/* Tab Switcher */}
+        <div className="flex bg-slate-100 p-1 rounded-xl gap-1 self-start md:self-center">
           <button
-            onClick={() => { setActiveTab('users'); setSearchQuery(''); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-              activeTab === 'users' ? 'bg-white text-slate-800 shadow-xs border border-slate-100' : 'text-slate-500 hover:text-slate-800'
+            onClick={() => setActiveTab('users')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'users' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            Operator Sistem
+            Operator System ({usersList.length})
           </button>
-          
           <button
-            onClick={() => { setActiveTab('sys_logs'); setSearchQuery(''); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-              activeTab === 'sys_logs' ? 'bg-white text-slate-800 shadow-xs border border-slate-100' : 'text-slate-500 hover:text-slate-800'
+            onClick={() => setActiveTab('sys_logs')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'sys_logs' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             <Terminal className="w-3.5 h-3.5" />
-            Log Audit Sistem
+            Audit Log Sistem
           </button>
-
           <button
-            onClick={() => { setActiveTab('login_logs'); setSearchQuery(''); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-              activeTab === 'login_logs' ? 'bg-white text-slate-800 shadow-xs border border-slate-100' : 'text-slate-500 hover:text-slate-800'
+            onClick={() => setActiveTab('login_logs')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'login_logs' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            Riwayat Keamanan Login
+            Riwayat Log Masuk
           </button>
         </div>
       </div>
@@ -254,7 +267,7 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
       <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-4">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-           <input
+          <input
             type="text"
             placeholder={activeTab === 'users' ? 'Cari operator...' : 'Cari catatan log...'}
             value={searchVal}
@@ -263,29 +276,58 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
           />
         </div>
 
-        {activeTab === 'users' && (
-          <button
-            onClick={() => {
-              setEditingUsername(null);
-              setUserFormData({
-                employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
-                username: '',
-                full_name: '',
-                password: '',
-                role: 'Operation Lead',
-                branch: 'Jakarta',
-                area: 'Central',
-                department: 'Customer Care',
-                status: 'ACTIVE',
-                permissions: ["View Dashboard"]
-              });
-              setIsUserModalOpen(true);
-            }}
-            className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs w-full sm:w-auto justify-center"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Operator Baru
-          </button>
+        {activeTab === 'users' && canManageRBAC && (
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              onClick={async () => {
+                setLoading(true);
+                try {
+                  const res = await fetch('/api/admin/migrate-rbac', { method: 'POST' });
+                  const json = await res.json();
+                  if (json.success) {
+                    onShowToast(`Berhasil memigrasikan & sinkronisasi RBAC ${json.userCount} user di database!`, 'success');
+                    fetchUsers();
+                  } else {
+                    onShowToast(json.message || 'Gagal memigrasikan RBAC', 'error');
+                  }
+                } catch (err) {
+                  onShowToast('Gagal terhubung ke endpoint migrasi RBAC', 'error');
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+              title="Migrasikan seluruh user ke struktur 21 permission RBAC baru"
+              className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-200"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Migrasi & Sinkron RBAC
+            </button>
+
+            <button
+              onClick={() => {
+                setEditingUsername(null);
+                const defaultPerms = getDefaultPermissionsForRole('Operation Lead');
+                setUserFormData({
+                  employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
+                  username: '',
+                  full_name: '',
+                  password: '',
+                  role: 'Operation Lead',
+                  branch: 'Jakarta',
+                  area: 'Central',
+                  department: 'Customer Care',
+                  status: 'ACTIVE',
+                  permissions: defaultPerms
+                });
+                setIsUserModalOpen(true);
+              }}
+              className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs justify-center"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Operator Baru
+            </button>
+          </div>
         )}
       </div>
 
@@ -345,15 +387,18 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
                             onClick={() => {
                               setEditingUsername(u.username);
                               const normalizedArea = u.area === 'Western' ? 'Barat' : u.area === 'Eastern' ? 'Timur' : (u.area || 'Central');
-                              setUserFormData({ ...u, area: normalizedArea, full_name: u.full_name || u.username, password: '' });
+                              const loadedPerms = (Array.isArray(u.permissions) && u.permissions.length > 0)
+                                ? u.permissions
+                                : getDefaultPermissionsForRole(u.role);
+                              setUserFormData({ ...u, area: normalizedArea, full_name: u.full_name || u.username, password: '', permissions: loadedPerms });
                               setIsUserModalOpen(true);
                             }}
                             className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="Edit operator"
+                            title="Detail & Hak Akses Operator"
                           >
                             <Edit className="w-3.5 h-3.5" />
                           </button>
-                          {u.username !== 'admin' && (
+                          {u.username !== 'admin' && canManageRBAC && (
                             <button
                               onClick={() => handleDeleteUser(u.username)}
                               className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -378,62 +423,58 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
                     <th className="px-5 py-4">Waktu</th>
                     <th className="px-4 py-4">Operator</th>
                     <th className="px-4 py-4 text-center">Operasi</th>
-                    <th className="px-4 py-4">Detail</th>
-                    <th className="px-5 py-4 text-center">Hasil</th>
+                    <th className="px-4 py-4">Modul</th>
+                    <th className="px-5 py-4">Detail Catatan Aktivitas</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-600">
-                  {filteredData.map((log: any) => (
-                    <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-5 py-4 font-mono text-slate-400 text-[10px]">
-                        {new Date(log.timestamp).toLocaleString('id-ID')}
+                  {filteredData.map((l: any, i) => (
+                    <tr key={i} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-5 py-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
+                        {new Date(l.timestamp).toLocaleString('id-ID')}
                       </td>
-                      <td className="px-4 py-4 font-bold text-slate-800">{log.username}</td>
-                      <td className="px-4 py-4 text-center font-mono text-[10px] text-blue-600 font-bold">
-                        {log.action}
-                      </td>
-                      <td className="px-4 py-4 text-slate-500 italic max-w-sm truncate">"{log.detail}"</td>
-                      <td className="px-5 py-4 text-center">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          log.status === 'SUCCESS' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                        }`}>
-                          {log.status === 'SUCCESS' ? 'SUKSES' : 'GAGAL'}
+                      <td className="px-4 py-4 font-bold text-slate-700">@{l.operator}</td>
+                      <td className="px-4 py-4 text-center">
+                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-mono font-bold text-[10px] rounded">
+                          {l.operation}
                         </span>
                       </td>
+                      <td className="px-4 py-4 text-slate-500 font-semibold">{l.module}</td>
+                      <td className="px-5 py-4 text-slate-600 max-w-md truncate">{l.details}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
 
-            {/* 3. LOGIN SECURITY HISTORY LOGS TABLE */}
+            {/* 3. LOGIN HISTORY TABLE */}
             {activeTab === 'login_logs' && (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold tracking-wider uppercase text-[10px]">
-                    <th className="px-5 py-4">Waktu Login</th>
+                    <th className="px-5 py-4">Waktu Kejadian</th>
                     <th className="px-4 py-4">Nama Pengguna</th>
-                    <th className="px-4 py-4">Peran Operator</th>
-                    <th className="px-4 py-4">Cakupan IP Address</th>
-                    <th className="px-5 py-4 text-center">Hasil Keamanan</th>
+                    <th className="px-4 py-4 text-center">Hasil Otentikasi</th>
+                    <th className="px-4 py-4 font-mono">Alamat IP Client</th>
+                    <th className="px-5 py-4">Perangkat & User Agent</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-600">
-                  {filteredData.map((log: any) => (
-                    <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-5 py-4 font-mono text-slate-400 text-[10px]">
-                        {new Date(log.timestamp).toLocaleString('id-ID')}
+                  {filteredData.map((l: any, i) => (
+                    <tr key={i} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-5 py-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
+                        {new Date(l.timestamp).toLocaleString('id-ID')}
                       </td>
-                      <td className="px-4 py-4 font-bold text-slate-800">{log.username}</td>
-                      <td className="px-4 py-4">{log.role}</td>
-                      <td className="px-4 py-4 font-mono text-[10px] text-slate-400">{log.ip_address}</td>
-                      <td className="px-5 py-4 text-center">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          log.status === 'SUCCESS' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                      <td className="px-4 py-4 font-bold text-slate-700">@{l.username}</td>
+                      <td className="px-4 py-4 text-center">
+                        <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                          l.status === 'SUCCESS' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                         }`}>
-                          {log.status === 'SUCCESS' ? 'SUKSES' : 'GAGAL'}
+                          {l.status === 'SUCCESS' ? 'BERHASIL' : 'GAGAL'}
                         </span>
                       </td>
+                      <td className="px-4 py-4 font-mono text-slate-500">{l.ip_address || '127.0.0.1'}</td>
+                      <td className="px-5 py-4 text-slate-400 text-[10px] max-w-xs truncate">{l.user_agent || 'Client App'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -443,60 +484,60 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
         )}
       </div>
 
-      {/* Operator Add/Edit Modal Dialog */}
+      {/* Operator Add/Edit & RBAC Matrix Modal */}
       {isUserModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <form
-            onSubmit={handleUserSubmit}
-            className="bg-white rounded-3xl border border-slate-100 shadow-xl max-w-xl w-full p-6 space-y-5 animate-in fade-in zoom-in duration-200 overflow-y-auto max-h-[90vh]"
-          >
-            <div className="flex justify-between items-start border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <form onSubmit={handleSaveUser} className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-3xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
-                <span className="text-[10px] font-bold text-slate-400 block uppercase">Manajemen Catatan Operator</span>
-                <h3 className="text-base font-bold text-slate-800">
-                  {editingUsername ? `Ubah Profil Operator: ${editingUsername}` : 'Buat Akun Operator Baru'}
+                <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                  <Users className="w-4 h-4 text-blue-600" />
+                  {editingUsername ? `Pengaturan Operator: @${editingUsername}` : 'Tambah Operator Sistem Baru'}
                 </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Atur identitas akun, peran fungsional, dan matriks hak akses khusus (RBAC).
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsUserModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Account Details Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">ID Karyawan *</label>
+                <label className="block text-xs font-bold text-slate-600 mb-1">ID Karyawan / NIK *</label>
                 <input
                   type="text"
                   required
-                  placeholder="misal. EMP-005"
+                  placeholder="EMP-001"
                   value={userFormData.employee_id || ''}
                   onChange={e => setUserFormData({ ...userFormData, employee_id: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Nama Pengguna (ID / Login) *</label>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Nama Pengguna (Username) *</label>
                 <input
                   type="text"
                   required
                   disabled={!!editingUsername}
-                  placeholder="misal. syukra_13"
+                  placeholder="misal. op_lead1"
                   value={userFormData.username || ''}
                   onChange={e => setUserFormData({ ...userFormData, username: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors disabled:bg-slate-100 disabled:text-slate-400 font-mono"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors font-bold"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap *</label>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap Operator</label>
                 <input
                   type="text"
-                  required
                   placeholder="misal. Akhmad Syukra"
                   value={userFormData.full_name || ''}
                   onChange={e => setUserFormData({ ...userFormData, full_name: e.target.value })}
@@ -522,13 +563,14 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
                 <label className="block text-xs font-bold text-slate-600 mb-1">Peran Sistem *</label>
                 <select
                   value={userFormData.role || 'Operation Lead'}
-                  onChange={e => setUserFormData({ ...userFormData, role: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors font-bold"
+                  onChange={e => handleRoleChange(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors font-bold text-blue-700"
                 >
                   <option value="Administrator">Administrator (Akses Penuh Root)</option>
                   <option value="Function Head">Function Head (Peninjau / Penyetuju)</option>
-                  <option value="Operation Lead">Operation Lead (Pembuat / Koordinator)</option>
                   <option value="Koordinator Area">Koordinator Area (Pelaksana CAP)</option>
+                  <option value="Driver Coordinator">Driver Coordinator (Koordinator Pengemudi)</option>
+                  <option value="Operation Lead">Operation Lead (Pembuat / Operational Lead)</option>
                 </select>
               </div>
 
@@ -590,7 +632,7 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
                 <select
                   value={userFormData.status || 'ACTIVE'}
                   onChange={e => setUserFormData({ ...userFormData, status: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors font-bold"
                 >
                   <option value="ACTIVE">STATUS AKTIF</option>
                   <option value="BLOCKED">DIBLOKIR SEMENTARA</option>
@@ -598,25 +640,109 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
               </div>
             </div>
 
-            {/* Permissions checklist checklist */}
-            <div className="space-y-2 border-t border-slate-100 pt-4">
-              <label className="text-xs font-bold text-slate-600 flex items-center gap-1">
-                <Lock className="w-3.5 h-3.5 text-blue-500" />
-                Tetapkan Cakupan Izin Khusus (RBAC)
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {availablePermissions.map(perm => {
-                  const isChecked = (userFormData.permissions || []).includes(perm);
+            {/* Categorized RBAC Matrix Section */}
+            <div className="space-y-4 border-t border-slate-100 pt-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div>
+                  <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-blue-600" />
+                    Matriks Hak Akses & Izin Khusus (RBAC)
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Konfigurasi terperinci 21 hak akses yang dikelompokkan ke dalam 6 kategori utama (A - F).
+                  </p>
+                </div>
+                {canManageRBAC && (
+                  <button
+                    type="button"
+                    onClick={handleApplyDefaultRolePermissions}
+                    className="px-3 py-1.5 bg-white hover:bg-slate-100 text-blue-600 border border-slate-200 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 shadow-2xs transition-colors shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Default Role
+                  </button>
+                )}
+              </div>
+
+              {!canManageRBAC && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Anda tidak memiliki izin (<strong>manage_rbac</strong>) untuk mengubah matriks hak akses ini. Tampilan dalam mode baca-saja.
+                  </span>
+                </div>
+              )}
+
+              <div className="space-y-3.5 max-h-[380px] overflow-y-auto pr-1">
+                {RBAC_CATEGORIES.map(category => {
+                  const categoryKeys = category.permissions.map(p => p.key);
+                  const currentPerms = userFormData.permissions || [];
+                  const activeCount = categoryKeys.filter(k => currentPerms.includes(k)).length;
+                  const allSelected = categoryKeys.length > 0 && activeCount === categoryKeys.length;
+
                   return (
-                    <label key={perm} className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => handleTogglePermission(perm)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                      />
-                      <span>{translatePermission(perm)}</span>
-                    </label>
+                    <div key={category.id} className="bg-slate-50/70 rounded-xl border border-slate-200/80 p-3.5 space-y-2.5">
+                      {/* Category Header */}
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-900 tracking-wide">{category.title}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              activeCount > 0 ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-500'
+                            }`}>
+                              {activeCount} / {category.permissions.length} Aktif
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-0.5">{category.description}</p>
+                        </div>
+
+                        {canManageRBAC && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCategory(categoryKeys)}
+                            className="text-[11px] font-bold text-blue-600 hover:text-blue-800 bg-white hover:bg-blue-50 px-2.5 py-1 rounded-lg border border-slate-200 transition-colors shrink-0"
+                          >
+                            {allSelected ? 'Hapus Semua' : 'Pilih Semua'}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Category Permissions Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {category.permissions.map(perm => {
+                          const isChecked = (userFormData.permissions || []).includes(perm.key);
+                          return (
+                            <label
+                              key={perm.key}
+                              className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-all ${
+                                isChecked
+                                  ? 'bg-blue-50/80 border-blue-200 text-slate-900 shadow-2xs'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                              } ${!canManageRBAC ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={!canManageRBAC}
+                                checked={isChecked}
+                                onChange={() => handleTogglePermission(perm.key)}
+                                className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-xs font-bold">{perm.label}</span>
+                                  <code className="text-[9px] font-mono px-1.5 py-0.2 bg-slate-100 border border-slate-200 text-slate-500 rounded">
+                                    {perm.key}
+                                  </code>
+                                </div>
+                                <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                  {perm.description}
+                                </p>
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -630,12 +756,14 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
               >
                 Batal
               </button>
-              <button
-                type="submit"
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors shadow-md shadow-blue-100"
-              >
-                Simpan Operator
-              </button>
+              {canManageRBAC && (
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors shadow-md shadow-blue-100"
+                >
+                  Simpan Operator
+                </button>
+              )}
             </div>
           </form>
         </div>

@@ -18,6 +18,7 @@ import VOCDetailView from './components/VOCDetailView.js';
 import MasterDataCenter from './components/MasterDataCenter.js';
 import { User, VOCTicket } from './types.js';
 import { t, formatDateTimeWIB } from './locales/id.js';
+import { hasPermission } from './utils/rbac.js';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -419,17 +420,12 @@ export default function App() {
 
   // Dynamic Navigation side rail items
   const sidebarNavItems = [
-    { id: 'dashboard', label: t.menus.dashboard, icon: LayoutGrid, perm: 'View Dashboard' },
-    { id: 'registry', label: t.menus.registry, icon: FileText, role: 'All' },
-    { id: 'reports', label: t.menus.reports, icon: FileSpreadsheet, role: 'All' },
-    { id: 'master-data', label: t.menus.masterData, icon: Database, role: 'Administrator' },
-    { id: 'admin', label: t.menus.security, icon: Shield, role: 'Administrator' }
-  ].filter(item => {
-    if (user.role === 'Administrator') return true;
-    if (item.role === 'All') return true;
-    if (item.perm && user.permissions.includes(item.perm)) return true;
-    return false;
-  });
+    { id: 'dashboard', label: t.menus.dashboard, icon: LayoutGrid, perm: 'view_dashboard' },
+    { id: 'registry', label: t.menus.registry, icon: FileText, perm: 'view_voc_registry' },
+    { id: 'reports', label: t.menus.reports, icon: FileSpreadsheet, perm: 'view_reports' },
+    { id: 'master-data', label: t.menus.masterData, icon: Database, perm: 'view_master_data' },
+    { id: 'admin', label: t.menus.security, icon: Shield, perm: 'view_system_security' }
+  ].filter(item => hasPermission(user, item.perm));
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-800 selection:bg-emerald-100">

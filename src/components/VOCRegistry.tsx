@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { VOCTicket, User } from '../types.js';
+import { hasPermission } from '../utils/rbac.js';
 import GlobalFilterBar, { GlobalFilterState } from './GlobalFilterBar.js';
 import { t, translateStatus, translatePriority, formatDate, formatDateWIB, formatDateTimeWIB } from '../locales/id.js';
 
@@ -41,10 +42,13 @@ export default function VOCRegistry({
   globalSearch,
   setGlobalSearch
 }: VOCRegistryProps) {
-  // Role-based action permission checks
-  const canDelete = user?.role === 'Administrator';
-  const canApprove = user?.role === 'Administrator' || user?.role === 'Function Head' || user?.role === 'Koordinator Area';
-  const canStartInvestigation = ['Koordinator Area', 'Driver Coordinator', 'Operation Lead', 'Administrator'].includes(user?.role || '');
+  // Dynamic permission checks from RBAC
+  const canCreate = hasPermission(user, 'create_voc');
+  const canDelete = hasPermission(user, 'delete_voc');
+  const canApprove = hasPermission(user, 'approve_reject_voc');
+  const canStartInvestigation = hasPermission(user, 'edit_step2') || hasPermission(user, 'create_voc');
+  const canImportBulk = hasPermission(user, 'import_voc_bulk');
+  const canExportReports = hasPermission(user, 'export_reports');
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -918,17 +922,19 @@ export default function VOCRegistry({
 
         <div className="flex items-center gap-2">
           {/* Export to XLSX */}
-          <button
-            onClick={handleExportXLSX}
-            className="p-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
-            title="Export list to XLSX (Excel)"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden sm:inline">Export</span>
-          </button>
+          {canExportReports && (
+            <button
+              onClick={handleExportXLSX}
+              className="p-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
+              title="Export list to XLSX (Excel)"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span className="hidden sm:inline">Export</span>
+            </button>
+          )}
 
-          {/* Import from XLSX (Administrator Only) */}
-          {user.role === 'Administrator' && (
+          {/* Import from XLSX */}
+          {canImportBulk && (
             <button
               onClick={() => {
                 setParsedRows([]);
@@ -954,13 +960,15 @@ export default function VOCRegistry({
           </button>
 
           {/* Register Complaint */}
-          <button
-            onClick={() => onNavigate('wizard')}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shadow-emerald-100/50"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Register New VOC</span>
-          </button>
+          {canCreate && (
+            <button
+              onClick={() => onNavigate('wizard')}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shadow-emerald-100/50"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Register New VOC</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -153,7 +153,7 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
             <p className="text-xs text-slate-500">
               {ticket.voc_type && ticket.voc_type !== 'Komplain' ? (
                 <>
-                  We have received your {ticket.voc_type.toLowerCase()} <span className="font-mono font-bold text-blue-600">{ticket.voc_number}</span>. Please rate your overall satisfaction with our response and handling.
+                  We have received your {(ticket.voc_type || '').toLowerCase()} <span className="font-mono font-bold text-blue-600">{ticket.voc_number}</span>. Please rate your overall satisfaction with our response and handling.
                 </>
               ) : (
                 <>
