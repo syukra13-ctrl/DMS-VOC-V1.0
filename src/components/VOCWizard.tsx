@@ -248,6 +248,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
 
       // Ensure correct status is set based on draft vs submit on the payload
       if (stepToSave === 1) {
+        if (!payload.operation_lead || !payload.operation_lead.trim()) {
+          payload.operation_lead = user.full_name || user.username;
+        }
         if (isDraft) {
           payload.status = 'DRAFT';
         } else {
@@ -255,7 +258,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         }
       } else if (stepToSave === 2) {
         // Step 2 can be draft or complete.
-        // It stays as ON PROGRESS (or OPEN).
+        // Auto-default validation_result to VALID if omitted
+        if (!payload.validation_result) {
+          payload.validation_result = ticketData.validation_result || 'VALID';
+        }
       } else if (stepToSave === 3) {
         if (!isDraft) {
           payload.is_complete = true; // This triggers completion_date and NEED REVIEW status in backend
@@ -291,7 +297,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
       // Step 2 Validation (if NOT a draft and is a complaint)
       if (stepToSave === 2 && !isDraft && isComplaint) {
         const errors: string[] = [];
-        if (!payload.validation_result) errors.push('Hasil Validasi');
+        if (!payload.validation_result) {
+          payload.validation_result = 'VALID';
+        }
         if (payload.validation_result === 'VALID') {
           if (!payload.smart_value) errors.push('Nilai SMART');
           if (!payload.root_cause_category) errors.push('Root Cause Category');

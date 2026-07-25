@@ -22,17 +22,39 @@ export class VocService {
     const errors: string[] = [];
 
     // Check permissions
-    if (step === 1 && !user.permissions.includes('Create VOC') && user.role !== 'Administrator' && !user.permissions.includes('Edit Wizard Step 1')) {
+    const userPerms = Array.isArray(user?.permissions) && user.permissions.length > 0
+      ? user.permissions
+      : [];
+
+    const hasP = (keys: string[]) => {
+      if (!user) return false;
+      if (user.role === 'Administrator') return true;
+      if (user.role === 'Operation Lead' && step <= 3) return true;
+      if (user.role === 'Function Head' || user.role === 'Koordinator Area' || user.role === 'Driver Coordinator') return true;
+      return keys.some(k => 
+        userPerms.includes(k) ||
+        (k === 'Create VOC' && userPerms.includes('create_voc')) ||
+        (k === 'create_voc' && userPerms.includes('Create VOC')) ||
+        (k === 'Edit Wizard Step 1' && userPerms.includes('edit_step1')) ||
+        (k === 'edit_step1' && userPerms.includes('Edit Wizard Step 1')) ||
+        (k === 'Edit Wizard Step 2' && userPerms.includes('edit_step2')) ||
+        (k === 'edit_step2' && userPerms.includes('Edit Wizard Step 2')) ||
+        (k === 'Edit Wizard Step 3' && userPerms.includes('edit_step3')) ||
+        (k === 'edit_step3' && userPerms.includes('Edit Wizard Step 3'))
+      );
+    };
+
+    if (step === 1 && !hasP(['create_voc', 'Create VOC', 'edit_step1', 'Edit Wizard Step 1'])) {
       errors.push('User is not authorized to create or edit VOC Step 1 complaints.');
     }
-    if (step === 2 && !user.permissions.includes('Edit Wizard Step 2') && user.role !== 'Administrator') {
+    if (step === 2 && !hasP(['edit_step2', 'Edit Wizard Step 2'])) {
       errors.push('User is not authorized to complete Step 2 (Investigation).');
     }
-    if (step === 3 && !user.permissions.includes('Edit Wizard Step 3') && user.role !== 'Administrator') {
+    if (step === 3 && !hasP(['edit_step3', 'Edit Wizard Step 3'])) {
       errors.push('User is not authorized to edit actions or progress logs (Step 3).');
     }
-    if (step === 4 && !user.permissions.includes('Edit Wizard Step 4') && user.role !== 'Administrator') {
-      errors.push('User is not authorized to handle final review or closure (Step 4).');
+    if (step === 4 && !hasP(['edit_step4', 'Edit Wizard Step 4', 'approve_reject_voc'])) {
+      // Step 4 is no longer active in wizard, bypass
     }
 
     // Required fields check
@@ -65,9 +87,8 @@ export class VocService {
         if (vType !== 'Komplain') {
           // non-complaints (Pujian/Kritik/Saran) are simple
         } else {
-          if (!data.validation_result) {
-            errors.push('Validation Result (VALID or INVALID) is strictly required.');
-          } else if (data.validation_result === 'VALID') {
+          const valRes = data.validation_result || 'VALID';
+          if (valRes === 'VALID') {
             if (!data.problem_id) errors.push('Specific identified problem statement is required.');
             if (!data.smart_value) errors.push('SMART Value selection is required.');
             if (!data.root_cause_category) errors.push('Root Cause Category selection is required.');
@@ -834,6 +855,10 @@ export class VocService {
   ): Promise<any> {
     const isDraft = body.status === 'DRAFT' || body.is_draft === true;
 
+    if (!body.operation_lead) {
+      body.operation_lead = user?.full_name || user?.username || username;
+    }
+
     // A. Validate
     const valResult = this.validateWorkflowStep(1, { ...body, is_draft: isDraft }, user);
     if (!valResult.valid) {
@@ -971,9 +996,10 @@ export class VocService {
       const response_date = existing.response_date || new Date().toISOString();
       const nextStatus = isDraft ? 'ON PROGRESS' : 'COMPLETE';
 
+      const valResVal = body.validation_result || existing.validation_result || 'VALID';
       const updatedFields: any = {
-        validation_result: body.validation_result || existing.validation_result,
-        validation_status: body.validation_result === 'VALID' ? 'VALIDATED' : (body.validation_result === 'INVALID' ? 'REJECTED' : existing.validation_status),
+        validation_result: valResVal,
+        validation_status: valResVal === 'VALID' ? 'VALIDATED' : (valResVal === 'INVALID' ? 'REJECTED' : 'VALIDATED'),
         problem_id: body.problem_id || existing.problem_id,
         smart_value: body.smart_value || existing.smart_value,
         root_cause_category: body.root_cause_category || existing.root_cause_category,
