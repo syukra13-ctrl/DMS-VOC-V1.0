@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   LayoutGrid, FileText, Settings, Shield, LogOut, CheckCircle2, RefreshCw,
   AlertOctagon, Key, Database, Truck, Eye, Star, Clock, FileSpreadsheet,
-  ChevronLeft, ChevronRight, Menu, X
+  ChevronLeft, ChevronRight, Menu, X, Bell, BellRing, BellOff
 } from 'lucide-react';
 import Dashboard from './components/Dashboard.js';
 import VOCRegistry from './components/VOCRegistry.js';
@@ -42,6 +42,189 @@ export default function App() {
   const [tickets, setTickets] = useState<VOCTicket[]>([]);
   const [ticketsLoading, setTicketsLoading] = useState(false);
   const lastFetchRef = useRef<number>(0);
+
+  // Browser Push Notification State & Refs
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission>(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      return Notification.permission;
+    }
+    return 'denied';
+  });
+
+  const previousTicketsRef = useRef<Record<string, VOCTicket>>({});
+  const isInitialFetchRef = useRef(true);
+
+  // Helper to trigger Desktop Push Notification via Web Notification API
+  const sendBrowserNotification = (title: string, body: string, vocNumber?: string) => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      try {
+        const notification = new Notification(title, {
+          body,
+          icon: '/favicon.ico',
+          tag: vocNumber ? `voc-${vocNumber}` : undefined,
+        });
+        notification.onclick = () => {
+          window.focus();
+          if (vocNumber) {
+            navigateTo('detail', vocNumber);
+          }
+        };
+      } catch (err) {
+        console.error('Error triggering Browser Push Notification:', err);
+      }
+    }
+  };
+
+  // Request Notification permission handler
+  const handleRequestNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      showToast('Browser Anda tidak mendukung Web Notification API', 'error');
+      return;
+    }
+
+    try {
+      const perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+      if (perm === 'granted') {
+        showToast('Browser Push Notification berhasil diaktifkan!', 'success');
+        sendBrowserNotification(
+          '🔔 Notifikasi VOC Aktif',
+          'Notifikasi Browser telah berhasil diaktifkan. Anda akan menerima update VOC secara real-time.'
+        );
+      } else if (perm === 'denied') {
+        showToast('Izin notifikasi ditolak oleh browser.', 'error');
+      }
+    } catch (err) {
+      console.error('Error requesting notification permission:', err);
+    }
+  };
+
+  // Notification Trigger Diffing Engine (Strict 5 Rules, No Duplicate Spam)
+  const processTicketNotificationDiffs = (fetchedTickets: VOCTicket[], currentUser: User) => {
+    if (!currentUser) return;
+
+    const previousMap = previousTicketsRef.current;
+    const newMap: Record<string, VOCTicket> = {};
+    fetchedTickets.forEach(t => {
+      if (t.voc_number) newMap[t.voc_number] = t;
+    });
+
+    let notifiedKeys: string[] = [];
+    try {
+      notifiedKeys = JSON.parse(localStorage.getItem('voc_notified_event_keys') || '[]');
+    } catch (_) {
+      notifiedKeys = [];
+    }
+    const notifiedSet = new Set(notifiedKeys);
+
+    // On initial app load, mark existing tickets as already notified to prevent 50 historical notifications
+    if (isInitialFetchRef.current) {
+      fetchedTickets.forEach(t => {
+        if (t.voc_number) {
+          notifiedSet.add(`${t.voc_number}_NEW_ASSIGNED_${currentUser.username}`);
+          notifiedSet.add(`${t.voc_number}_HIGH_PRIORITY_NEW`);
+        }
+      });
+      localStorage.setItem('voc_notified_event_keys', JSON.stringify([...notifiedSet]));
+      previousTicketsRef.current = newMap;
+      isInitialFetchRef.current = false;
+      return;
+    }
+
+    const canApprove = hasPermission(currentUser, 'approve_reject_voc');
+    const loggedUsername = (currentUser.username || '').toLowerCase();
+    const loggedFullName = (currentUser.full_name || '').toLowerCase();
+
+    fetchedTickets.forEach(t => {
+      const vocNum = t.voc_number;
+      if (!vocNum) return;
+
+      const prevTicket = previousMap[vocNum];
+      const isNewTicket = !prevTicket;
+
+      const opLead = (t.operation_lead || '').toLowerCase();
+      const isMyLead = opLead !== '' && (opLead === loggedUsername || opLead === loggedFullName);
+
+      // RULE 1: VOC Baru Ditugaskan ke Saya
+      if (isNewTicket && isMyLead) {
+        const key = `${vocNum}_NEW_ASSIGNED_${currentUser.username}`;
+        if (!notifiedSet.has(key)) {
+          notifiedSet.add(key);
+          sendBrowserNotification(
+            `📌 VOC Baru Ditugaskan`,
+            `VOC Baru: ${vocNum} - ${t.category || t.voc_type || 'Komplain'} ditugaskan ke Anda`,
+            vocNum
+          );
+        }
+      }
+
+      // RULE 2: VOC Complete - Menunggu Review
+      const isNowComplete = (t.status || '').toUpperCase() === 'COMPLETE';
+      const wasComplete = prevTicket && (prevTicket.status || '').toUpperCase() === 'COMPLETE';
+      if (isNowComplete && !wasComplete && canApprove) {
+        const key = `${vocNum}_STATUS_COMPLETE`;
+        if (!notifiedSet.has(key)) {
+          notifiedSet.add(key);
+          sendBrowserNotification(
+            `✅ VOC Complete - Menunggu Review`,
+            `VOC ${vocNum} sudah Complete, menunggu review Anda`,
+            vocNum
+          );
+        }
+      }
+
+      // RULE 3: VOC Dikembalikan (Return) untuk Direvisi
+      const isNowOnProgress = (t.status || '').toUpperCase() === 'ON PROGRESS';
+      const wasInReviewOrComplete = prevTicket && ['REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'COMPLETE'].includes((prevTicket.status || '').toUpperCase());
+      if (isNowOnProgress && wasInReviewOrComplete && isMyLead) {
+        const key = `${vocNum}_STATUS_RETURNED`;
+        if (!notifiedSet.has(key)) {
+          notifiedSet.add(key);
+          const notes = t.review_notes || t.closing_notes || '';
+          sendBrowserNotification(
+            `↩️ VOC Dikembalikan untuk Direvisi`,
+            `VOC ${vocNum} dikembalikan untuk direvisi${notes ? `: ${notes}` : ''}`,
+            vocNum
+          );
+        }
+      }
+
+      // RULE 4: VOC Prioritas HIGH Baru Masuk
+      const isHighPriority = (t.priority || '').toUpperCase() === 'HIGH';
+      if (isNewTicket && isHighPriority && canApprove) {
+        const key = `${vocNum}_HIGH_PRIORITY_NEW`;
+        if (!notifiedSet.has(key)) {
+          notifiedSet.add(key);
+          sendBrowserNotification(
+            `⚠️ VOC Prioritas HIGH Baru`,
+            `⚠️ VOC Prioritas HIGH baru: ${vocNum} - ${t.category || t.voc_type || 'Komplain'}`,
+            vocNum
+          );
+        }
+      }
+
+      // RULE 5: VOC Mendekati/Lewat Batas SLA
+      const isComplaint = !t.voc_type || t.voc_type === 'Komplain';
+      const isOverSLA = t.slaStatus === 'Over SLA' || t.resolutionSLAStatus === 'OVER_SLA';
+      const is80PercentSLA = t.resolutionSLALimitHours && t.resolutionSLARemainingHrs != null && (t.resolutionSLARemainingHrs / t.resolutionSLALimitHours) <= 0.2;
+
+      if (isComplaint && isNowOnProgress && (isOverSLA || is80PercentSLA) && (isMyLead || canApprove)) {
+        const key = `${vocNum}_SLA_ALERT_${isOverSLA ? 'OVER' : '80PCT'}`;
+        if (!notifiedSet.has(key)) {
+          notifiedSet.add(key);
+          sendBrowserNotification(
+            `⏰ Peringatan SLA VOC`,
+            `⏰ VOC ${vocNum} mendekati/melebihi batas SLA`,
+            vocNum
+          );
+        }
+      }
+    });
+
+    localStorage.setItem('voc_notified_event_keys', JSON.stringify([...notifiedSet]));
+    previousTicketsRef.current = newMap;
+  };
 
   // Authentication credentials state
   const [usernameInput, setUsernameInput] = useState('');
@@ -112,6 +295,9 @@ export default function App() {
         const json = await res.json();
         const data = json.success ? json.data : json;
         setTickets(data);
+        if (user) {
+          processTicketNotificationDiffs(data, user);
+        }
         lastFetchRef.current = Date.now();
       } else {
         if (res.status === 401) {
@@ -675,7 +861,51 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Web Push Notification Toggle Button */}
+            {typeof window !== 'undefined' && 'Notification' in window && (
+              <div className="flex items-center">
+                {notifPermission === 'granted' ? (
+                  <button
+                    onClick={handleRequestNotificationPermission}
+                    className="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80 border border-emerald-200/80 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+                    title="Notifikasi Browser Aktif (Klik untuk tes)"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <Bell className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="hidden sm:inline">Notifikasi Aktif</span>
+                  </button>
+                ) : notifPermission === 'denied' ? (
+                  <button
+                    onClick={() => showToast('Izin notifikasi diblokir di browser. Silakan izinkan di icon gembok (Padlock) di URL bar Chrome.', 'error')}
+                    className="px-2.5 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100/80 border border-rose-200/80 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                    title="Notifikasi diblokir di browser"
+                  >
+                    <BellOff className="w-3.5 h-3.5 text-rose-600" />
+                    <span className="hidden sm:inline">Notifikasi Diblokir</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleRequestNotificationPermission}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                    title="Klik untuk mengaktifkan Push Notification Desktop Chrome"
+                  >
+                    <BellRing className="w-3.5 h-3.5 animate-bounce" />
+                    <span>Aktifkan Notifikasi</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Notification Center Dropdown Widget */}
+            <NotificationCenter
+              currentUser={user}
+              onShowToast={showToast}
+              onNavigateToTicket={(route, id) => navigateTo('detail', id)}
+            />
+
+            <div className="h-4 w-[1px] bg-slate-200 hidden md:block"></div>
+
             <span className="px-2.5 py-1 bg-slate-50 text-slate-500 rounded-lg border border-slate-200/60 text-[10px] font-mono select-none hidden md:inline-block">
               🕒 WIB (UTC+7): {formatDateTimeWIB(currentTime).split(' ')[1] || ''}
             </span>

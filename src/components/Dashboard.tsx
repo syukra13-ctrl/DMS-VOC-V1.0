@@ -250,14 +250,14 @@ export default function Dashboard({
 
   // Compute top 5 drivers with 'Komplain' type
   const topDrivers = useMemo(() => {
-    const counts: Record<string, { name: string; count: number; driver_id: string }> = {};
+    const counts: Record<string, { name: string; count: number }> = {};
     filteredTickets.forEach(t => {
-      const rawType = t.voc_type || 'Komplain';
-      const isKomplain = rawType.toLowerCase() === 'komplain';
+      const rawType = (t.voc_type || 'Komplain').trim().toLowerCase();
+      const isKomplain = rawType === 'komplain';
       if (isKomplain && t.driver_name && t.driver_name.trim() !== '' && t.driver_name !== 'N/A') {
         const name = t.driver_name.trim();
         if (!counts[name]) {
-          counts[name] = { name, count: 0, driver_id: t.driver_id || 'N/A' };
+          counts[name] = { name, count: 0 };
         }
         counts[name].count++;
       }
@@ -582,7 +582,7 @@ export default function Dashboard({
       {/* PERFORMA PENANGANAN & KRITIK SARAN SECTIONS */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 pt-2">
         {/* SECTION 2: PERFORMA PENANGANAN (3 Columns) */}
-        <div className="lg:col-span-3 space-y-3">
+        <div className="lg:col-span-3 space-y-3 lg:border-r lg:border-slate-200 lg:pr-6">
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400 block">
             PERFORMA PENANGANAN
           </span>
@@ -600,7 +600,12 @@ export default function Dashboard({
                 {kpis.responseCount < 3 ? (
                   <span className="text-sm font-semibold text-slate-400 italic block">Belum cukup data</span>
                 ) : (
-                  <span className="text-2xl font-bold text-slate-900 tracking-tight">{kpis.avgResponseTime}h</span>
+                  <>
+                    <span className={`text-2xl font-bold tracking-tight ${kpis.avgResponseTime <= 24 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {kpis.avgResponseTime}h
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-500 block mt-0.5">Target: ≤ 24h</span>
+                  </>
                 )}
                 <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Respon awal komplain</span>
               </div>
@@ -618,7 +623,12 @@ export default function Dashboard({
                 {kpis.resolutionCount < 3 ? (
                   <span className="text-sm font-semibold text-slate-400 italic block">Belum cukup data</span>
                 ) : (
-                  <span className="text-2xl font-bold text-slate-900 tracking-tight">{kpis.avgResolutionTime}h</span>
+                  <>
+                    <span className={`text-2xl font-bold tracking-tight ${kpis.avgResolutionTime <= 36 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {kpis.avgResolutionTime}h
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-500 block mt-0.5">Target: 24h - 48h</span>
+                  </>
                 )}
                 <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Penyelesaian komplain</span>
               </div>
@@ -643,7 +653,7 @@ export default function Dashboard({
         </div>
 
         {/* SECTION 3: KRITIK & SARAN (2 Columns) */}
-        <div className="lg:col-span-2 space-y-3">
+        <div className="lg:col-span-2 space-y-3 lg:pl-2">
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400 block">
             KRITIK & SARAN
           </span>
@@ -836,87 +846,57 @@ export default function Dashboard({
         </div>
       </div>
 
-      {/* TOP DATA CARDS & HIGH PRIORITY INCIDENTS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Active High Priority Incidents */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-100 space-y-4">
+      {/* BOTTOM SECTION: TOP CUSTOMER, TOP DRIVER, ACTIVE INCIDENTS */}
+      {/* 1 & 2. TOP CUSTOMER & TOP DRIVER TERBANYAK KOMPLAIN (Sejajar 2 Kolom) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* 1. TOP CUSTOMER (Posisi Pertama, Kiri) */}
+        <div className="bg-white p-6 rounded-2xl border border-slate-100 space-y-4 flex flex-col">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3">
-            <AlertCircle className="w-4 h-4 text-rose-600" />
-            Active High Priority Incidents ({filteredTickets.filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED').length})
+            <User className="w-4 h-4 text-emerald-600" />
+            Top Customer (Semua Jenis VOC)
           </h3>
-          <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
-            {filteredTickets.filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED').length === 0 ? (
-              <p className="text-xs text-slate-400 py-10 text-center italic">Tidak ada insiden prioritas tinggi yang aktif saat ini.</p>
+          <div className="space-y-3 flex-1">
+            {topCustomers.length === 0 ? (
+              <p className="text-xs text-slate-400 py-10 text-center italic">Tidak ada customer terdata saat ini.</p>
             ) : (
-              filteredTickets
-                .filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED')
-                .slice(0, 8)
-                .map(t => (
-                  <div
-                    key={t.voc_number}
-                    onClick={() => onNavigate('detail', t.voc_number)}
-                    className="p-3.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-100 rounded-xl transition-all cursor-pointer flex justify-between items-center text-xs group"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-mono text-emerald-600 font-bold group-hover:underline">{t.voc_number}</span>
-                        {t.voc_type && t.voc_type !== 'Komplain' ? (
-                          <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase ${
-                            t.voc_type === 'Pujian' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/50' :
-                            t.voc_type === 'Kritik' ? 'bg-amber-50 text-amber-700 border border-amber-200/50' :
-                            'bg-sky-50 text-sky-700 border border-sky-200/50'
-                          }`}>
-                            {t.voc_type === 'Pujian' ? '💖 Pujian' : t.voc_type === 'Kritik' ? '💬 Kritik' : '💡 Saran'}
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase bg-rose-50 text-rose-700 border border-rose-200/50">
-                            ⚠️ Komplain
-                          </span>
-                        )}
-                      </div>
-                      <span className="block text-slate-800 font-semibold text-sm">{t.customer}</span>
-                      <span className="block text-[11px] text-slate-500">Driver: <span className="font-medium text-slate-700">{t.driver_name}</span> • Received: {formatDate(t.received_date, true)}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold border bg-rose-50 text-rose-700 border-rose-200/60">
-                        {translatePriority(t.priority)}
-                      </span>
-                      <span className="text-[10px] bg-slate-200 border border-slate-300/40 px-2.5 py-0.5 rounded-full text-slate-600 font-semibold uppercase">
-                        {translateStatus(t.status)}
-                      </span>
-                    </div>
+              topCustomers.map((item, idx) => (
+                <div key={item.name} className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-slate-100/50 transition-colors gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <span className="w-6.5 h-6.5 flex items-center justify-center bg-emerald-50 border border-emerald-100 text-emerald-600 text-xs font-bold rounded-lg shrink-0">
+                      #{idx + 1}
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 whitespace-nowrap min-w-0">{item.name}</span>
                   </div>
-                ))
+                  <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap">
+                    {item.count} Tiket
+                  </span>
+                </div>
+              ))
             )}
           </div>
         </div>
 
-        {/* Top Driver Kena Komplain */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-100 space-y-4">
+        {/* 2. TOP DRIVER TERBANYAK KOMPLAIN (Posisi Kedua, Kanan) */}
+        <div className="bg-white p-6 rounded-2xl border border-slate-100 space-y-4 flex flex-col">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3">
             <Truck className="w-4 h-4 text-rose-600" />
-            Top Driver Kena Komplain
+            TOP DRIVER TERBANYAK KOMPLAIN
           </h3>
-          <div className="space-y-3">
+          <div className="space-y-3 flex-1">
             {topDrivers.length === 0 ? (
               <p className="text-xs text-slate-400 py-10 text-center italic">Tidak ada driver dengan tiket Komplain saat ini.</p>
             ) : (
               topDrivers.map((item, idx) => (
-                <div key={item.name} className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-slate-100/50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <span className="w-6.5 h-6.5 flex items-center justify-center bg-rose-50 border border-rose-100 text-rose-600 text-xs font-bold rounded-lg">
+                <div key={item.name} className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-slate-100/50 transition-colors gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <span className="w-6.5 h-6.5 flex items-center justify-center bg-rose-50 border border-rose-100 text-rose-600 text-xs font-bold rounded-lg shrink-0">
                       #{idx + 1}
                     </span>
-                    <div>
-                      <span className="text-xs font-bold text-slate-800 block">{item.name}</span>
-                      <span className="text-[10px] text-slate-400 block">Driver ID: {item.driver_id}</span>
-                    </div>
+                    <span className="text-xs font-bold text-slate-800 whitespace-nowrap min-w-0">{item.name}</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs font-extrabold text-rose-700 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-full">
-                      {item.count} Komplain
-                    </span>
-                  </div>
+                  <span className="text-xs font-extrabold text-rose-700 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap">
+                    {item.count} Komplain
+                  </span>
                 </div>
               ))
             )}
@@ -924,29 +904,55 @@ export default function Dashboard({
         </div>
       </div>
 
-      {/* TOP CUSTOMER SECTION */}
+      {/* 3. ACTIVE HIGH PRIORITY INCIDENTS (Posisi Ketiga, Paling Bawah, Full Width) */}
       <div className="bg-white p-6 rounded-2xl border border-slate-100 space-y-4">
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3">
-          <User className="w-4 h-4 text-emerald-600" />
-          Top Customer (Semua Jenis VOC)
+          <AlertCircle className="w-4 h-4 text-rose-600" />
+          Active High Priority Incidents ({filteredTickets.filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED').length})
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3.5">
-          {topCustomers.length === 0 ? (
-            <p className="text-xs text-slate-400 py-6 text-center italic col-span-5">Tidak ada customer terdata saat ini.</p>
+        <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+          {filteredTickets.filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED').length === 0 ? (
+            <p className="text-xs text-slate-400 py-10 text-center italic">Tidak ada insiden prioritas tinggi yang aktif saat ini.</p>
           ) : (
-            topCustomers.map((item, idx) => (
-              <div key={item.name} className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-slate-100/50 transition-colors">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 flex items-center justify-center bg-emerald-50 border border-emerald-100 text-emerald-600 text-xs font-bold rounded-lg shrink-0">
-                    #{idx + 1}
-                  </span>
-                  <span className="text-xs font-bold text-slate-800 truncate max-w-[100px]">{item.name}</span>
+            filteredTickets
+              .filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED')
+              .slice(0, 8)
+              .map(t => (
+                <div
+                  key={t.voc_number}
+                  onClick={() => onNavigate('detail', t.voc_number)}
+                  className="p-3.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-100 rounded-xl transition-all cursor-pointer flex justify-between items-center text-xs group"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-emerald-600 font-bold group-hover:underline">{t.voc_number}</span>
+                      {t.voc_type && t.voc_type !== 'Komplain' ? (
+                        <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase ${
+                          t.voc_type === 'Pujian' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/50' :
+                          t.voc_type === 'Kritik' ? 'bg-amber-50 text-amber-700 border border-amber-200/50' :
+                          'bg-sky-50 text-sky-700 border border-sky-200/50'
+                        }`}>
+                          {t.voc_type === 'Pujian' ? '💖 Pujian' : t.voc_type === 'Kritik' ? '💬 Kritik' : '💡 Saran'}
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase bg-rose-50 text-rose-700 border border-rose-200/50">
+                          ⚠️ Komplain
+                        </span>
+                      )}
+                    </div>
+                    <span className="block text-slate-800 font-semibold text-sm">{t.customer}</span>
+                    <span className="block text-[11px] text-slate-500">Driver: <span className="font-medium text-slate-700">{t.driver_name}</span> • Received: {formatDate(t.received_date, true)}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold border bg-rose-50 text-rose-700 border-rose-200/60">
+                      {translatePriority(t.priority)}
+                    </span>
+                    <span className="text-[10px] bg-slate-200 border border-slate-300/40 px-2.5 py-0.5 rounded-full text-slate-600 font-semibold uppercase">
+                      {translateStatus(t.status)}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full shrink-0">
-                  {item.count} Tiket
-                </span>
-              </div>
-            ))
+              ))
           )}
         </div>
       </div>
