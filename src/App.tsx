@@ -251,12 +251,31 @@ export default function App() {
       if (globalFilters.driver !== 'ALL' && t.driver_name !== globalFilters.driver) return false;
       if (globalFilters.priority !== 'ALL' && t.priority !== globalFilters.priority) return false;
       if (globalFilters.smartValue !== 'ALL' && t.smart_value !== globalFilters.smartValue) return false;
-      if (globalFilters.status !== 'ALL' && t.status !== globalFilters.status) return false;
+      // Status filter match
+      if (globalFilters.status !== 'ALL') {
+        const s = (t.status || '').toUpperCase();
+        const targetS = globalFilters.status.toUpperCase();
+        if (targetS === 'UNDER REVIEW' || targetS === 'UNDER_REVIEW') {
+          const isPending =
+            s === 'UNDER REVIEW' ||
+            s === 'UNDER_REVIEW' ||
+            s === 'MENUNGGU TINDAK LANJUT' ||
+            t.non_complaint_status_action === 'Menunggu Tindak Lanjut' ||
+            (s !== 'DONE' && s !== 'CLOSED' && s !== 'APPROVED' && (t.voc_type === 'Kritik' || t.voc_type === 'Saran'));
+          if (!isPending) return false;
+        } else if (t.status !== globalFilters.status) {
+          return false;
+        }
+      }
 
       // vocType match
       if (globalFilters.vocType !== 'ALL') {
         const ticketVocType = t.voc_type || 'Komplain';
-        if (ticketVocType !== globalFilters.vocType) return false;
+        if (globalFilters.vocType === 'KRITIK_SARAN') {
+          if (ticketVocType !== 'Kritik' && ticketVocType !== 'Saran') return false;
+        } else if (ticketVocType !== globalFilters.vocType) {
+          return false;
+        }
       }
 
       // Assigned Lead match

@@ -28,6 +28,7 @@ export interface VOCTicket {
   updated_at: string;
   estimated_due_date: string;
   voc_type?: string;
+  non_complaint_status_action?: string;
   pic_followup_role?: string;
   pic_followup?: string;
   pic_followup_notes?: string;

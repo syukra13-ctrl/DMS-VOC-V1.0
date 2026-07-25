@@ -99,7 +99,15 @@ export default function GlobalFilterBar({
   };
 
   const updateFilter = (key: keyof GlobalFilterState, val: any) => {
-    setFilters(prev => ({ ...prev, [key]: val }));
+    setFilters(prev => {
+      const next = { ...prev, [key]: val };
+      if (key === 'vocType') {
+        if (prev.status === 'UNDER REVIEW' || prev.status === 'UNDER_REVIEW') {
+          next.status = 'ALL';
+        }
+      }
+      return next;
+    });
   };
 
   const updateDateRange = (key: 'start' | 'end', val: string) => {
@@ -159,6 +167,7 @@ export default function GlobalFilterBar({
             <option value="Pujian">💖 Pujian</option>
             <option value="Kritik">💬 Kritik</option>
             <option value="Saran">💡 Saran</option>
+            <option value="KRITIK_SARAN">💬💡 Kritik & Saran</option>
           </select>
 
           {/* Branch */}
