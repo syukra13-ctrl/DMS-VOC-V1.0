@@ -440,6 +440,15 @@ export class VocService {
     const allApprovals = await repos.VOC_APPROVAL.findAll({ take: 500 });
     const allFeedback = await repos.VOC_FEEDBACK.findAll({ take: 500 });
     const slas = await repos.MASTER_SLA.findAll({ take: 100 });
+    const allUsers = await repos.MASTER_USER.findAll({ take: 1000 });
+
+    const userMap: Record<string, string> = {};
+    (allUsers || []).forEach(u => {
+      if (u.username) userMap[String(u.username).trim().toLowerCase()] = u.full_name || u.username;
+      if (u.employee_id) userMap[String(u.employee_id).trim().toLowerCase()] = u.full_name || u.username;
+      if (u.email) userMap[String(u.email).trim().toLowerCase()] = u.full_name || u.username;
+      if (u.full_name) userMap[String(u.full_name).trim().toLowerCase()] = u.full_name;
+    });
 
     // Grouping by voc_number for efficient O(N) mapping in memory
     const progressMap: Record<string, any[]> = {};
@@ -485,8 +494,23 @@ export class VocService {
         escalation_role: "Administrator"
       };
 
+      const creatorRaw = String(t.created_by || timeline[0]?.user || '').trim();
+      const resolvedCreatedBy = userMap[creatorRaw.toLowerCase()] || creatorRaw || '';
+
+      const reviewerRaw = String(t.reviewer || '').trim();
+      const resolvedReviewer = userMap[reviewerRaw.toLowerCase()] || reviewerRaw || '';
+
+      const updatedByRaw = String(t.updated_by || '').trim();
+      const resolvedUpdatedBy = userMap[updatedByRaw.toLowerCase()] || updatedByRaw || '';
+
       return {
         ...t,
+        created_by: resolvedCreatedBy || t.created_by,
+        created_by_name: resolvedCreatedBy || t.created_by,
+        reviewer: resolvedReviewer || t.reviewer,
+        reviewer_name: resolvedReviewer || t.reviewer,
+        updated_by: resolvedUpdatedBy || t.updated_by,
+        updated_by_name: resolvedUpdatedBy || t.updated_by,
         timeline,
         approvals,
         feedback,
@@ -861,6 +885,7 @@ export class VocService {
         pic_followup_notes: body.pic_followup_notes || '',
         status,
         estimated_due_date,
+        updated_by: username,
         updated_at: new Date().toISOString()
       };
 
@@ -879,6 +904,8 @@ export class VocService {
         const newTicket = {
           ...updatedBody,
           voc_number: resolvedVocNumber,
+          created_by: username,
+          updated_by: username,
           created_at: new Date().toISOString(),
           assigned_coordinator: '',
           problem_id: '',
@@ -1001,7 +1028,7 @@ export class VocService {
 
     try {
       const completion_date = isComplete ? new Date().toISOString() : existing.completion_date;
-      const nextStatus = isComplete ? 'REVIEW' : existing.status;
+      const nextStatus = isComplete ? 'COMPLETE' : existing.status;
 
       const updatedFields: any = {
         agreement_date: body.agreement_date || existing.agreement_date,
@@ -1010,13 +1037,14 @@ export class VocService {
         internal_notes: body.internal_notes || existing.internal_notes,
         completion_date,
         status: nextStatus,
+        updated_by: username,
         updated_at: new Date().toISOString()
       };
 
       const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updatedFields);
 
       const timelineActivity = isComplete ? 'VOC Completed' : 'Closure Details Saved';
-      const timelineComment = isComplete ? 'VOC marked as Completed. Status set to Review and awaiting reviewer approval.' : 'Closure details saved.';
+      const timelineComment = isComplete ? 'VOC marked as Completed. Status set to Complete and awaiting reviewer approval.' : 'Closure details saved.';
 
       await PrismaService.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
       await PrismaService.logEvent(username, 'UPDATE_VOC_ACTIONS', 'VOC_MODULE', `Saved step 3 details for VOC ${vocNumber}. Is Complete: ${isComplete}`);

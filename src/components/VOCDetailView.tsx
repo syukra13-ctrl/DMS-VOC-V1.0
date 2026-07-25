@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   Printer, FileText, FileSpreadsheet, ArrowLeft, Clock, ShieldCheck,
   CheckCircle2, AlertOctagon, HelpCircle, User, Award, RefreshCw, UserCheck,
-  Circle, Loader2, BadgeCheck, Shield, ChevronDown, ChevronUp, Star, FileSpreadsheet as ExcelIcon
+  Circle, Loader2, BadgeCheck, Shield, ChevronDown, ChevronUp, Star, Activity, FileSpreadsheet as ExcelIcon
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -24,7 +24,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
   const [approvalComment, setApprovalComment] = useState('');
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [submitting, setSubmitting] = useState(false);
-  const [isTimelineExpanded, setIsTimelineExpanded] = useState(false);
+  const [isTimelineExpanded, setIsTimelineExpanded] = useState(true);
 
   const data = ticketProp ? {
     ticket: ticketProp,
@@ -367,11 +367,11 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       doc.setTextColor(30, 41, 59);
       doc.text('6. WORKFLOW TIMELINE LOGS', 14, lastY + 10);
 
-      const timelineRows = (timeline || []).map((item: any) => [
+      const timelineRows = (effectiveTimeline || []).map((item: any) => [
         item.timestamp ? formatDate(item.timestamp, true) : '',
         item.user || '',
-        item.action || '',
-        item.notes || ''
+        item.activity || item.action || '',
+        item.comment || item.notes || ''
       ]);
 
       if (timelineRows.length > 0) {
@@ -460,13 +460,13 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       addDetailRow('Nama Customer', ticket.customer, 'Customer PIC', ticket.customer_pic);
       addDetailRow('Nama Pengemudi', ticket.driver_name, 'Driver ID', ticket.driver_id);
       addDetailRow('Lead Operasional', ticket.operation_lead, 'Jabatan PIC Follow UP', ticket.pic_followup_role || '-');
-      addDetailRow('Nama PIC Follow UP', ticket.pic_followup || '-', 'Catatan Follow UP PIC', ticket.pic_followup_notes || '-');
+      addDetailRow('Nama PIC Follow UP', ticket.pic_followup || '-', 'Dibuat Oleh', ticket.created_by_name || ticket.created_by || '-');
       addDetailRow('Detail Keluhan', ticket.complaint_detail);
       worksheet.addRow([]);
 
       // 2. INVESTIGASI & RESOLUSI (STEP 2) - On Progress status badge color (Blue)
       addSectionHeader('2. STEP 2 — INVESTIGASI & RESOLUSI', '2563EB');
-      addDetailRow('Validation Status', ticket.validation_status || '-', 'Validation Result', ticket.validation_result || '-');
+      addDetailRow('Validation Result', ticket.validation_result || '-');
       addDetailRow('SMART Compliance', ticket.smart_value || '-', 'Root Cause Category', ticket.root_cause_category || '-');
       addDetailRow('Problem ID / Issue', ticket.problem_id || '-', 'Tanggal Respon', ticket.response_date ? formatDate(ticket.response_date, true) : '-');
       addDetailRow('Investigation Notes', ticket.investigation_notes || '-');
@@ -484,7 +484,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
 
       // 4. REVIEW OPERASIONAL - Review status badge color (Orange)
       addSectionHeader('4. REVIEW OPERASIONAL', 'EA580C');
-      addDetailRow('Direview Oleh (Reviewer)', ticket.reviewer || '-', 'Jabatan Reviewer', ticket.reviewer ? getReviewerRole(ticket.reviewer) : '-');
+      addDetailRow('Direview Oleh (Reviewer)', ticket.reviewer_name || ticket.reviewer || '-', 'Jabatan Reviewer', ticket.reviewer ? getReviewerRole(ticket.reviewer) : '-');
       addDetailRow('Tanggal Review', ticket.review_date ? formatDate(ticket.review_date, true) : '-', 'Catatan Review', ticket.review_notes || '-');
       worksheet.addRow([]);
 
@@ -518,13 +518,13 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         };
       });
 
-      if (timeline && timeline.length > 0) {
-        timeline.forEach((item: any) => {
+      if (effectiveTimeline && effectiveTimeline.length > 0) {
+        effectiveTimeline.forEach((item: any) => {
           worksheet.addRow([
             item.timestamp ? formatDate(item.timestamp, true) : '',
             item.user || '',
-            item.action || '',
-            item.notes || ''
+            item.activity || item.action || '',
+            item.comment || item.notes || ''
           ]);
         });
       } else {
@@ -580,6 +580,87 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
   }
 
   const { ticket, timeline, approvals, feedback, slaConfig } = data;
+
+  // Effective timeline items with fallbacks & normalized keys
+  const effectiveTimeline = React.useMemo(() => {
+    const items: Array<{
+      id?: string;
+      timestamp: string;
+      user: string;
+      activity: string;
+      comment: string;
+      rating?: number | null;
+    }> = [];
+
+    if (timeline && timeline.length > 0) {
+      timeline.forEach((t: any, idx: number) => {
+        let ratingVal = t.rating || null;
+        if (!ratingVal && t.comment) {
+          const match = t.comment.match(/Rating\s*(\d)\/5/i);
+          if (match) ratingVal = parseInt(match[1], 10);
+        }
+        items.push({
+          id: t.id || `tl-${idx}`,
+          timestamp: t.timestamp || t.created_at || new Date().toISOString(),
+          user: t.user || t.created_by || 'System',
+          activity: t.activity || t.action || 'Workflow Log',
+          comment: t.comment || t.notes || '',
+          rating: ratingVal
+        });
+      });
+    } else if (ticket) {
+      // Fallback: construct milestone history if timeline array is empty
+      if (ticket.created_at || ticket.received_date) {
+        items.push({
+          id: 'ms-created',
+          timestamp: ticket.created_at || ticket.received_date,
+          user: ticket.created_by || 'System',
+          activity: 'VOC Registered / Created',
+          comment: `Complaint registered under branch ${ticket.branch || '-'}. Source: ${ticket.source || '-'}.`
+        });
+      }
+      if (ticket.response_date) {
+        items.push({
+          id: 'ms-response',
+          timestamp: ticket.response_date,
+          user: ticket.assigned_coordinator || ticket.operation_lead || 'System',
+          activity: 'Investigation & Action Plan',
+          comment: `Assigned coordinator: ${ticket.assigned_coordinator || '-'}. Issue: ${ticket.problem_id || '-'}. Root cause: ${ticket.root_cause_category || '-'}.`
+        });
+      }
+      if (ticket.completion_date) {
+        items.push({
+          id: 'ms-completion',
+          timestamp: ticket.completion_date,
+          user: ticket.operation_lead || 'System',
+          activity: 'VOC Action Completed',
+          comment: `Corrective action executed: "${ticket.corrective_action || '-'}"`
+        });
+      }
+      if (ticket.review_date) {
+        items.push({
+          id: 'ms-review',
+          timestamp: ticket.review_date,
+          user: ticket.reviewer || 'Reviewer',
+          activity: 'Review Completed',
+          comment: `Reviewed with Rating ${ticket.reviewer_rating || ticket.rating || 5}/5. Review notes: "${ticket.review_notes || 'Approved'}"`,
+          rating: ticket.reviewer_rating || ticket.rating
+        });
+      }
+      if (ticket.feedback && ticket.feedback.submitted_at) {
+        items.push({
+          id: 'ms-feedback',
+          timestamp: ticket.feedback.submitted_at,
+          user: ticket.customer_pic || 'Customer',
+          activity: 'Customer Feedback Submitted',
+          comment: `Customer rating: ${ticket.feedback.rating}/5. Comment: "${ticket.feedback.comment || '-'}"`,
+          rating: ticket.feedback.rating
+        });
+      }
+    }
+
+    return items.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  }, [timeline, ticket]);
 
   // Active status step calculation for visual stepper
   const activeIndex = getStatusStepIndex(ticket.status);
@@ -1062,7 +1143,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
               <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
                 <InfoField 
                   label="Direview Oleh" 
-                  value={isReviewDimmed ? '—' : ticket.reviewer} 
+                  value={isReviewDimmed ? '—' : (ticket.reviewer_name || ticket.reviewer || '—')} 
                 />
                 <InfoField 
                   label="Jabatan / Role Reviewer" 
@@ -1134,7 +1215,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                       <div className="text-[10px] text-slate-500 font-bold space-y-1 bg-white border p-2.5 rounded-lg border-amber-200/80 min-w-[220px]">
                         <p className="flex justify-between">
                           <span>Diberikan Oleh:</span>
-                          <span className="text-slate-800">{ticket.reviewer ? `Reviewer (${ticket.reviewer})` : (feedback?.customer_pic || ticket.customer_pic || 'Function Head / Customer')}</span>
+                          <span className="text-slate-800">{ticket.reviewer ? `Reviewer (${ticket.reviewer_name || ticket.reviewer})` : (feedback?.customer_pic || ticket.customer_pic || 'Function Head / Customer')}</span>
                         </p>
                         <p className="flex justify-between">
                           <span>Tanggal Disubmit:</span>
@@ -1189,7 +1270,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
           <button
             type="button"
             onClick={() => setIsTimelineExpanded(!isTimelineExpanded)}
-            className="w-full flex items-center justify-between p-4 bg-slate-50/50 hover:bg-slate-50 rounded-2xl border border-slate-100/80 transition-colors text-left"
+            className="w-full flex items-center justify-between p-4 bg-slate-50/50 hover:bg-slate-50 rounded-2xl border border-slate-100/80 transition-colors text-left cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <Clock className="w-5 h-5 text-slate-500" />
@@ -1197,7 +1278,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                 Live Timeline History
               </span>
               <span className="text-xs text-slate-400 font-medium">
-                ({timeline ? timeline.length : 0} entries)
+                ({effectiveTimeline.length} entries)
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-xs text-blue-600 font-bold">
@@ -1207,44 +1288,50 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
           </button>
 
           {isTimelineExpanded && (
-            <div className="p-5 bg-white border border-slate-100 rounded-2xl space-y-5 relative pl-6 border-l-2 border-l-blue-500 animate-slide-up">
-              {timeline && timeline.length > 0 ? (
-                timeline.map((time: any, idx: number) => (
-                  <div key={time.id || idx} className="relative space-y-1 text-xs">
-                    {/* Visual circular marker */}
-                    <div className="absolute -left-[27px] top-1.5 w-2 h-2 rounded-full bg-blue-500 border-2 border-white ring-4 ring-blue-50" />
-                    
-                    <div className="flex justify-between items-center text-[10px] font-black text-slate-400">
-                      <span className="uppercase tracking-wider">
-                        ACTION: {
-                          time.action === 'CREATE' ? 'CREATE TICKET' :
-                          time.action === 'VALIDATE' ? 'VALIDATE TICKET' :
-                          time.action === 'ASSIGN_COORDINATOR' ? 'ASSIGN COORDINATOR' :
-                          time.action === 'ROOT_CAUSE' ? 'ROOT CAUSE ANALYSIS' :
-                          time.action === 'ACTION_PLAN' ? 'ACTION PLAN' :
-                          time.action === 'EXECUTE_PLAN' ? 'EXECUTE ACTION' :
-                          time.action === 'OPERATIONAL_REVIEW' ? 'OPERATIONAL REVIEW' :
-                          time.action === 'REQUEST_APPROVAL' ? 'SUBMIT FOR APPROVAL' :
-                          time.action === 'APPROVE' ? 'APPROVED' :
-                          time.action === 'RETURN' ? 'RETURNED' :
-                          time.action === 'VERIFIED_FEEDBACK' ? 'CUSTOMER FEEDBACK' :
-                          time.action === 'CLOSED' ? 'CASE CLOSED' : time.action
-                        }
-                      </span>
-                      <span className="font-mono">{formatDate(time.timestamp, true)}</span>
-                    </div>
-                    
-                    <p className="text-slate-700 leading-normal font-semibold">
-                      <span className="font-black text-blue-600">{time.user}</span>: "{time.notes}"
-                    </p>
-                    
-                    {time.reason && (
-                      <p className="text-[10px] text-slate-400 font-bold italic">
-                        Reason: {time.reason}
+            <div className="p-5 bg-white border border-slate-100 rounded-2xl space-y-4 relative pl-6 border-l-2 border-l-blue-500 animate-slide-up">
+              {effectiveTimeline.length > 0 ? (
+                effectiveTimeline.map((time: any, idx: number) => {
+                  const actLower = (time.activity || '').toLowerCase();
+                  const isReview = actLower.includes('review') || actLower.includes('completed') || actLower.includes('approval') || time.rating;
+                  const isCreated = actLower.includes('created') || actLower.includes('registered') || actLower.includes('step 1');
+
+                  return (
+                    <div key={time.id || idx} className="relative space-y-1.5 text-xs pb-3 border-b border-slate-100/80 last:border-b-0 last:pb-0">
+                      {/* Visual circular marker */}
+                      <div className={`absolute -left-[27px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-white ring-4 ${
+                        isReview ? 'bg-amber-500 ring-amber-50' :
+                        isCreated ? 'bg-emerald-500 ring-emerald-50' : 'bg-blue-500 ring-blue-50'
+                      }`} />
+
+                      <div className="flex flex-wrap justify-between items-center gap-2 text-[10px] font-black">
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded-md font-extrabold uppercase tracking-wider ${
+                            isReview ? 'bg-amber-50 text-amber-700 border border-amber-200/60' :
+                            isCreated ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' :
+                            'bg-blue-50 text-blue-700 border border-blue-200/60'
+                          }`}>
+                            {time.activity}
+                          </span>
+
+                          {time.rating && (
+                            <span className="bg-amber-100 text-amber-800 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 border border-amber-200">
+                              ★ Rating {time.rating}/5
+                            </span>
+                          )}
+                        </div>
+
+                        <span className="font-mono text-slate-400 font-bold">{formatDate(time.timestamp, true)}</span>
+                      </div>
+
+                      <p className="text-slate-700 leading-relaxed font-medium pt-0.5">
+                        <span className="font-bold text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded text-[11px] mr-1.5">
+                          {time.user}
+                        </span>
+                        "{time.comment}"
                       </p>
-                    )}
-                  </div>
-                ))
+                    </div>
+                  );
+                })
               ) : (
                 <div className="text-xs text-slate-400 italic text-center py-2">
                   Tidak ada entri riwayat.
@@ -1253,6 +1340,81 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
             </div>
           )}
         </div>
+
+        {/* 8. FINAL HEALTH INDEX SUMMARY CARD (KHUSUS TIKET DONE) */}
+        {((ticket.status || '').toUpperCase() === 'DONE' || (ticket.status || '').toUpperCase() === 'CLOSED' || activeIndex === 4) && (
+          <div className="mt-6 p-5 bg-gradient-to-br from-slate-50 via-white to-emerald-50/30 rounded-2xl text-slate-800 shadow-xs space-y-3.5 border border-slate-200/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/60 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className={`p-2.5 rounded-xl ${
+                  (ticket.healthScore || 100) >= 80 ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' :
+                  (ticket.healthScore || 100) >= 60 ? 'bg-amber-100 text-amber-700 border border-amber-200' :
+                  'bg-rose-100 text-rose-700 border border-rose-200'
+                }`}>
+                  <Activity className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Rangkuman Akhir Kasus</span>
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                    Skor Health Index Final VOC #{ticket.voc_number}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <span className="text-[10px] text-slate-400 font-bold block uppercase tracking-wide">Kategori Health</span>
+                  <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full inline-block ${
+                    (ticket.healthScore || 100) >= 90 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
+                    (ticket.healthScore || 100) >= 75 ? 'bg-blue-100 text-blue-800 border border-blue-200' :
+                    (ticket.healthScore || 100) >= 60 ? 'bg-amber-100 text-amber-800 border border-amber-200' :
+                    'bg-rose-100 text-rose-800 border border-rose-200'
+                  }`}>
+                    {(ticket.healthScore || 100) >= 90 ? 'Excellent' :
+                     (ticket.healthScore || 100) >= 75 ? 'Good Standing' :
+                     (ticket.healthScore || 100) >= 60 ? 'Warning' : 'Critical'}
+                  </span>
+                </div>
+                <div className="px-4 py-2 bg-white rounded-xl border border-slate-200/80 shadow-2xs text-center min-w-[90px]">
+                  <span className="text-[9px] text-slate-400 uppercase font-bold block tracking-wider">Final Score</span>
+                  <span className={`text-xl font-black ${
+                    (ticket.healthScore || 100) >= 80 ? 'text-emerald-600' :
+                    (ticket.healthScore || 100) >= 60 ? 'text-amber-600' : 'text-rose-600'
+                  }`}>
+                    {ticket.healthScore !== undefined ? ticket.healthScore : 100}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-0.5 text-slate-600 font-medium">
+              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
+                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">SLA Respon</span>
+                <span className={`font-extrabold ${ticket.responseSLAStatus === 'MET_SLA' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                  {ticket.responseSLAStatus === 'MET_SLA' ? '✓ Met SLA' : '✗ Over SLA (-20%)'}
+                </span>
+              </div>
+              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
+                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">SLA Resolusi</span>
+                <span className={`font-extrabold ${ticket.resolutionSLAStatus === 'MET_SLA' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                  {ticket.resolutionSLAStatus === 'MET_SLA' ? '✓ Met SLA' : '✗ Over SLA (-30%)'}
+                </span>
+              </div>
+              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
+                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">Evaluasi Reviewer</span>
+                <span className="font-extrabold text-amber-600">
+                  {ticket.reviewer_rating || ticket.rating || 'N/A'}/5 Stars ⭐
+                </span>
+              </div>
+              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
+                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">Status Penutupan</span>
+                <span className="font-extrabold text-emerald-600">
+                  ✓ Closed & Verified
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
       </div>
 

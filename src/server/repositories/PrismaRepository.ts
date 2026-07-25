@@ -163,7 +163,7 @@ const allowedFieldsMap: Record<string, Set<string>> = {
     'corrective_action', 'preventive_action', 'solution', 'progress_notes',
     'progress_status', 'progress_percent', 'response_date', 'completion_date',
     'submitted_for_approval_date',
-    'agreement_date', 'execution_date', 'review_date', 'closing_notes', 'rating',
+    'agreement_date', 'execution_date', 'review_date', 'closing_notes', 'rating', 'reviewer_rating',
     'feedback_comment', 'escalated', 'escalation_level', 'sent_reminders', 'deleted_at',
     'created_by', 'updated_by', 'voc_type', 'pic_followup_role', 'pic_followup',
     'pic_followup_notes', 'internal_notes', 'review_notes', 'reviewer'

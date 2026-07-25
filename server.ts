@@ -1510,7 +1510,7 @@ app.put('/api/voc/:vocNumber/step/:stepNum', requireAuth, async (req, res) => {
 // Section Head Approval Workflow
 app.post('/api/voc/:vocNumber/approve', requireAuth, requirePermission('Approve VOC'), async (req, res) => {
   const { vocNumber } = req.params;
-  const { decision, comment } = req.body;
+  const { decision, comment, rating } = req.body;
   const username = (req as any).user.username;
 
   if (!decision) {
@@ -1519,7 +1519,7 @@ app.post('/api/voc/:vocNumber/approve', requireAuth, requirePermission('Approve 
   }
 
   try {
-    await PrismaService.processApproval(username, vocNumber, decision, comment);
+    await PrismaService.processApproval(username, vocNumber, decision, comment, rating ? parseInt(String(rating), 10) : undefined);
     const fullTicket = (await VocService.getProcessedTicketsWithDetails({ where: { voc_number: vocNumber } }))[0];
     res.json({
       success: true,
@@ -1612,6 +1612,7 @@ app.post('/api/voc/:vocNumber/review', requireAuth, async (req, res) => {
 
     if (numRating && !isNaN(numRating) && numRating >= 1 && numRating <= 5) {
       updateData.rating = numRating;
+      updateData.reviewer_rating = numRating;
     }
 
     const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updateData);
@@ -1976,6 +1977,8 @@ app.put('/api/admin/users/:username', requireAuth, requirePermission('Manage Use
     }
 
     await repos.MASTER_USER.update('username', username, updated);
+    masterCache.invalidate('MASTER_USER');
+    masterCache.clear();
 
     await PrismaService.logEvent((req as any).user.username, 'UPDATE_USER', 'ADMIN_MODULE', `Updated user profiles for: ${username}`);
     res.json({
@@ -2005,28 +2008,13 @@ app.delete('/api/admin/users/:username', requireAuth, requirePermission('Manage 
     }
 
     await repos.MASTER_USER.delete('username', username);
+    masterCache.invalidate('MASTER_USER');
+    masterCache.clear();
     await PrismaService.logEvent((req as any).user.username, 'DELETE_USER', 'ADMIN_MODULE', `Deleted system user: ${username}`);
     res.json({ 
       success: true, 
       message: `User ${username} successfully deleted.`,
       data: { success: true }
-    });
-  } catch (err: any) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-// Run RBAC migration across all existing database users
-app.post('/api/admin/migrate-rbac', requireAuth, async (req, res) => {
-  try {
-    const report = await MigrationService.migrateAllUsersRbac();
-    masterCache.clear();
-    await PrismaService.logEvent((req as any).user.username, 'MIGRATE_RBAC', 'ADMIN_MODULE', `Migrated ${report.length} database users to 21-permission RBAC structure`);
-    res.json({
-      success: true,
-      message: `Migrated ${report.length} users in PostgreSQL database successfully.`,
-      userCount: report.length,
-      data: report
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });

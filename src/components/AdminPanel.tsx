@@ -97,6 +97,17 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
       return;
     }
 
+    // Check if editing self and unchecking manage_rbac
+    const isSelfEdit = (user.username === userFormData.username) || (editingUsername && user.username === editingUsername);
+    const hasManageRbac = Array.isArray(userFormData.permissions) && userFormData.permissions.includes('manage_rbac');
+
+    if (isSelfEdit && !hasManageRbac) {
+      const confirmSelfLock = window.confirm('Anda akan kehilangan akses ke halaman ini setelah disimpan, lanjutkan?');
+      if (!confirmSelfLock) {
+        return;
+      }
+    }
+
     try {
       const endpoint = editingUsername ? `/api/admin/users/${editingUsername}` : '/api/admin/users';
       const method = editingUsername ? 'PUT' : 'POST';
@@ -108,7 +119,8 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
       });
 
       if (res.ok) {
-        onShowToast(`Operator ${userFormData.username} berhasil disimpan!`, 'success');
+        const targetName = userFormData.full_name || userFormData.username;
+        onShowToast(`Hak akses ${targetName} berhasil diperbarui`, 'success');
         setIsUserModalOpen(false);
         setEditingUsername(null);
         fetchUsers();
@@ -277,57 +289,29 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
         </div>
 
         {activeTab === 'users' && canManageRBAC && (
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              onClick={async () => {
-                setLoading(true);
-                try {
-                  const res = await fetch('/api/admin/migrate-rbac', { method: 'POST' });
-                  const json = await res.json();
-                  if (json.success) {
-                    onShowToast(`Berhasil memigrasikan & sinkronisasi RBAC ${json.userCount} user di database!`, 'success');
-                    fetchUsers();
-                  } else {
-                    onShowToast(json.message || 'Gagal memigrasikan RBAC', 'error');
-                  }
-                } catch (err) {
-                  onShowToast('Gagal terhubung ke endpoint migrasi RBAC', 'error');
-                } finally {
-                  setLoading(false);
-                }
-              }}
-              disabled={loading}
-              title="Migrasikan seluruh user ke struktur 21 permission RBAC baru"
-              className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-200"
-            >
-              <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Migrasi & Sinkron RBAC
-            </button>
-
-            <button
-              onClick={() => {
-                setEditingUsername(null);
-                const defaultPerms = getDefaultPermissionsForRole('Operation Lead');
-                setUserFormData({
-                  employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
-                  username: '',
-                  full_name: '',
-                  password: '',
-                  role: 'Operation Lead',
-                  branch: 'Jakarta',
-                  area: 'Central',
-                  department: 'Customer Care',
-                  status: 'ACTIVE',
-                  permissions: defaultPerms
-                });
-                setIsUserModalOpen(true);
-              }}
-              className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs justify-center"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah Operator Baru
-            </button>
-          </div>
+          <button
+            onClick={() => {
+              setEditingUsername(null);
+              const defaultPerms = getDefaultPermissionsForRole('Operation Lead');
+              setUserFormData({
+                employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
+                username: '',
+                full_name: '',
+                password: '',
+                role: 'Operation Lead',
+                branch: 'Jakarta',
+                area: 'Central',
+                department: 'Customer Care',
+                status: 'ACTIVE',
+                permissions: defaultPerms
+              });
+              setIsUserModalOpen(true);
+            }}
+            className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs w-full sm:w-auto justify-center"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Operator Baru
+          </button>
         )}
       </div>
 

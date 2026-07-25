@@ -146,40 +146,44 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
           fetch('/api/sheets/MASTER_DEPARTMENT')
         ]);
 
-        if (driversRes.ok) {
-          const json = await driversRes.json();
-          setDrivers(json.success ? json.data : json);
+        const safeParseJson = async (res: Response) => {
+          if (!res || !res.ok) return null;
+          const ct = res.headers.get('content-type');
+          if (ct && ct.includes('application/json')) {
+            return await res.json();
+          }
+          return null;
+        };
+
+        const driversJson = await safeParseJson(driversRes);
+        if (driversJson) setDrivers(driversJson.success ? driversJson.data : driversJson);
+
+        const branchesJson = await safeParseJson(branchesRes);
+        if (branchesJson) setBranches(branchesJson.success ? branchesJson.data : branchesJson);
+
+        const custJson = await safeParseJson(custRes);
+        if (custJson) setCustomers(custJson.success ? custJson.data : custJson);
+
+        const catJson = await safeParseJson(catRes);
+        if (catJson) setCategories(catJson.success ? catJson.data : catJson);
+
+        const usersJson = await safeParseJson(usersRes);
+        if (usersJson) {
+          const allUsers = usersJson.success ? usersJson.data : usersJson;
+          if (Array.isArray(allUsers)) {
+            setCoordinators(allUsers.filter((u: any) => u.role === 'Koordinator Area' || u.role === 'Driver Coordinator' || u.role === 'Administrator'));
+            setOperationLeads(allUsers.filter((u: any) => u.role === 'Operation Lead'));
+          }
         }
-        if (branchesRes.ok) {
-          const json = await branchesRes.json();
-          setBranches(json.success ? json.data : json);
-        }
-        if (custRes.ok) {
-          const json = await custRes.json();
-          setCustomers(json.success ? json.data : json);
-        }
-        if (catRes.ok) {
-          const json = await catRes.json();
-          setCategories(json.success ? json.data : json);
-        }
-        if (usersRes.ok) {
-          const json = await usersRes.json();
-          const allUsers = json.success ? json.data : json;
-          setCoordinators(allUsers.filter((u: any) => u.role === 'Koordinator Area' || u.role === 'Driver Coordinator' || u.role === 'Administrator'));
-          setOperationLeads(allUsers.filter((u: any) => u.role === 'Operation Lead'));
-        }
-        if (smartRes.ok) {
-          const json = await smartRes.json();
-          setSmartValues(json.success ? json.data : json);
-        }
-        if (sourcesRes.ok) {
-          const json = await sourcesRes.json();
-          setVocSources(json.success ? json.data : json);
-        }
-        if (deptRes.ok) {
-          const json = await deptRes.json();
-          setDepartments(json.success ? json.data : json);
-        }
+
+        const smartJson = await safeParseJson(smartRes);
+        if (smartJson) setSmartValues(smartJson.success ? smartJson.data : smartJson);
+
+        const sourcesJson = await safeParseJson(sourcesRes);
+        if (sourcesJson) setVocSources(sourcesJson.success ? sourcesJson.data : sourcesJson);
+
+        const deptJson = await safeParseJson(deptRes);
+        if (deptJson) setDepartments(deptJson.success ? deptJson.data : deptJson);
       } catch (err) {
         console.error('Error loading Master sheet dropdowns:', err);
       }
@@ -188,25 +192,15 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     loadMasterData();
   }, []);
 
-  // Load ticket details if we are in EDIT mode
+  // Load ticket details ONCE when wizard opens for edit
   useEffect(() => {
     if (localEditingTicketNumber) {
-      // 1. Try to load from preloaded memory first
+      // 1. Try to load from preloaded memory snapshot first
       const preloadedTicket = tickets.find(t => t.voc_number === localEditingTicketNumber);
       if (preloadedTicket) {
         const ticket = { ...preloadedTicket };
         if (ticket.received_date) {
           ticket.received_date = new Date(ticket.received_date).toISOString().slice(0, 16);
-        }
-        // Apply default fallbacks for empty validation fields
-        if (!ticket.validation_result) {
-          ticket.validation_result = 'VALID';
-        }
-        if (!ticket.smart_value) {
-          ticket.smart_value = 'Melayani';
-        }
-        if (!ticket.root_cause_category) {
-          ticket.root_cause_category = 'Human Error';
         }
         setTicketData(ticket);
         setTimeline(ticket.timeline || []);
@@ -227,16 +221,6 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
             if (ticket.received_date) {
               ticket.received_date = new Date(ticket.received_date).toISOString().slice(0, 16);
             }
-            // Apply default fallbacks for empty validation fields
-            if (!ticket.validation_result) {
-              ticket.validation_result = 'VALID';
-            }
-            if (!ticket.smart_value) {
-              ticket.smart_value = 'Melayani';
-            }
-            if (!ticket.root_cause_category) {
-              ticket.root_cause_category = 'Human Error';
-            }
             setTicketData(ticket);
             setTimeline(data.timeline || []);
             setApprovals(data.approvals || []);
@@ -252,7 +236,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
 
       fetchTicketDetails();
     }
-  }, [localEditingTicketNumber, tickets]);
+  }, [localEditingTicketNumber]);
 
   // Save current Step to database
   const handleSaveStep = async (stepToSave: number, isDraft: boolean = false, dataOverride?: any): Promise<boolean> => {
@@ -1916,90 +1900,127 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
             </div>
 
             {/* Status Info */}
-            <div className="space-y-3.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Status Badge</span>
+            <div className="space-y-3 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-medium">Status Badge</span>
                 <span className="px-2 py-0.5 bg-blue-50 text-blue-600 border border-blue-100 rounded-md font-bold text-[10px]">
                   {ticketData.status || 'NEW'}
                 </span>
               </div>
 
-              {ticketData.voc_type && ticketData.voc_type !== 'Komplain' ? (
-                <div className="bg-emerald-50/50 border border-emerald-100 p-3 rounded-xl">
-                  <span className="font-bold text-emerald-800 block text-[10px] uppercase tracking-wider mb-1">SLA Tracking</span>
-                  <p className="text-[11px] text-emerald-700 italic">No SLA tracking required for this VOC type.</p>
-                </div>
-              ) : (
-                <>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Response SLA</span>
-                    <span className="font-semibold text-slate-700">{sla.resp} Hours Limit</span>
-                  </div>
-
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Resolution SLA</span>
-                    <span className="font-semibold text-slate-700">{sla.resol} Hours Limit</span>
-                  </div>
-
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Action Progress</span>
-                    <span className="font-semibold text-blue-600">{ticketData.progress_status || 'In Progress'}</span>
-                  </div>
-
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">SLA Status (OL)</span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                      ticketData.slaStatus === 'Completed' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                      ticketData.slaStatus === 'Over SLA' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
-                      ticketData.slaStatus === 'Critical' ? 'bg-red-50 text-red-700 border border-red-200' :
-                      ticketData.slaStatus === 'Warning' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                      ticketData.slaStatus === 'Non-SLA' ? 'bg-slate-100 text-slate-500 border border-slate-200' :
-                      'bg-blue-50 text-blue-700 border border-blue-200'
-                    }`}>
-                      {ticketData.slaStatus || 'On Track'}
-                    </span>
-                  </div>
-
-                  {ticketData.submitted_for_approval_date && (
-                    <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
-                      <div className="flex justify-between items-center">
-                        <span className="text-[10px] text-slate-400 uppercase font-bold">Approval Turnaround</span>
-                        <span className="font-mono text-[11px] font-bold text-indigo-700">
-                          {ticketData.approvalTurnaroundHrs !== undefined && ticketData.approvalTurnaroundHrs !== null ? `${ticketData.approvalTurnaroundHrs} jam` : 'Pending'}
-                        </span>
-                      </div>
-                      <p className="text-[9px] text-slate-400 leading-tight font-medium">
-                        * Mengukur kecepatan persetujuan oleh Approver (tidak mempengaruhi SLA OL).
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
-
-              <div className="flex justify-between">
-                <span className="text-slate-400">Branch Location</span>
-                <span className="font-semibold text-slate-700 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  {ticketData.branch || 'Jakarta'}
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-medium">Jenis VOC</span>
+                <span className={ticketData.voc_type ? "font-bold text-slate-800" : "text-slate-400 italic font-normal text-[11px]"}>
+                  {ticketData.voc_type || 'Belum diisi'}
                 </span>
               </div>
 
-              <div className="flex justify-between">
-                <span className="text-slate-400">Customer Client</span>
-                <span className="font-bold text-blue-600 truncate max-w-[140px]">{ticketData.customer || 'PT Sinar Mas'}</span>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-medium">Prioritas</span>
+                <span className={ticketData.priority ? "font-bold text-slate-800" : "text-slate-400 italic font-normal text-[11px]"}>
+                  {ticketData.priority || 'Belum diisi'}
+                </span>
               </div>
 
-              <div className="flex justify-between">
-                <span className="text-slate-400">Driver PIC</span>
-                <span className="font-semibold text-slate-700 truncate max-w-[140px]">{ticketData.driver_name || ' JKT Driver'}</span>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-medium">Cabang</span>
+                <span className="font-semibold text-slate-700 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                  {ticketData.branch ? (
+                    <span className="font-bold text-slate-800">{ticketData.branch}</span>
+                  ) : (
+                    <span className="text-slate-400 italic font-normal text-[11px]">Belum diisi</span>
+                  )}
+                </span>
               </div>
 
-              {(!ticketData.voc_type || ticketData.voc_type === 'Komplain') && (
-                <div className="flex justify-between">
-                  <span className="text-slate-400">SLA Due Date</span>
-                  <span className="font-semibold text-slate-500 font-mono text-[10px]">
-                    {ticketData.estimated_due_date ? formatDate(ticketData.estimated_due_date, true) : 'Auto Generated'}
-                  </span>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-medium">Pelanggan</span>
+                <span className={ticketData.customer ? "font-bold text-blue-600 truncate max-w-[140px]" : "text-slate-400 italic font-normal text-[11px]"}>
+                  {ticketData.customer || 'Belum diisi'}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-medium">Driver PIC</span>
+                <span className={(driverSearch || ticketData.driver_name || ticketData.driver_id) ? "font-semibold text-slate-700 truncate max-w-[140px]" : "text-slate-400 italic font-normal text-[11px]"}>
+                  {driverSearch || ticketData.driver_name || (ticketData.driver_id ? drivers.find(d => d.id === ticketData.driver_id)?.name : '') || 'Belum diisi'}
+                </span>
+              </div>
+
+              {(!ticketData.voc_type || ticketData.voc_type === 'Komplain') ? (
+                <>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-400 font-medium">SLA Respon / Resolusi</span>
+                    <span className="font-semibold text-slate-700">{sla.resp}h / {sla.resol}h</span>
+                  </div>
+
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-400 font-medium">Status Progress</span>
+                    <span className={ticketData.progress_status ? "font-bold text-blue-600" : "text-slate-400 italic font-normal text-[11px]"}>
+                      {ticketData.progress_status || 'Belum diisi'}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-400 font-medium">Status SLA (OL)</span>
+                    {ticketData.slaStatus ? (
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        ticketData.slaStatus === 'Completed' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                        ticketData.slaStatus === 'Over SLA' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
+                        ticketData.slaStatus === 'Critical' ? 'bg-red-50 text-red-700 border border-red-200' :
+                        ticketData.slaStatus === 'Warning' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                        ticketData.slaStatus === 'Non-SLA' ? 'bg-slate-100 text-slate-500 border border-slate-200' :
+                        'bg-blue-50 text-blue-700 border border-blue-200'
+                      }`}>
+                        {ticketData.slaStatus}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400 italic font-normal text-[11px]">Belum diisi</span>
+                    )}
+                  </div>
+
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-400 font-medium">SLA Due Date</span>
+                    <span className={ticketData.estimated_due_date ? "font-semibold text-slate-700 font-mono text-[10px]" : "text-slate-400 italic font-normal text-[11px]"}>
+                      {ticketData.estimated_due_date ? formatDate(ticketData.estimated_due_date, true) : 'Belum diisi'}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="bg-emerald-50/50 border border-emerald-100 p-2.5 rounded-xl">
+                  <span className="font-bold text-emerald-800 block text-[10px] uppercase tracking-wider mb-0.5">SLA Tracking</span>
+                  <p className="text-[11px] text-emerald-700 italic">No SLA tracking required for non-komplain VOC.</p>
+                </div>
+              )}
+
+              {/* Step 2 preview */}
+              <div className="flex justify-between items-center pt-1 border-t border-slate-100/80">
+                <span className="text-slate-400 font-medium">Akar Masalah (Step 2)</span>
+                <span className={ticketData.root_cause_category ? "font-semibold text-slate-800 truncate max-w-[130px]" : "text-slate-400 italic font-normal text-[11px]"}>
+                  {ticketData.root_cause_category || 'Belum diisi'}
+                </span>
+              </div>
+
+              {/* Step 3 preview */}
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-medium">Tindakan Perbaikan (Step 3)</span>
+                <span className={(ticketData.corrective_action || ticketData.solution) ? "font-semibold text-emerald-700 truncate max-w-[130px]" : "text-slate-400 italic font-normal text-[11px]"}>
+                  {ticketData.corrective_action || ticketData.solution || 'Belum diisi'}
+                </span>
+              </div>
+
+              {ticketData.submitted_for_approval_date && (
+                <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold">Approval Turnaround</span>
+                    <span className="font-mono text-[11px] font-bold text-indigo-700">
+                      {ticketData.approvalTurnaroundHrs !== undefined && ticketData.approvalTurnaroundHrs !== null ? `${ticketData.approvalTurnaroundHrs} jam` : 'Pending'}
+                    </span>
+                  </div>
+                  <p className="text-[9px] text-slate-400 leading-tight font-medium">
+                    * Mengukur kecepatan persetujuan oleh Approver.
+                  </p>
                 </div>
               )}
             </div>

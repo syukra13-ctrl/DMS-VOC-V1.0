@@ -242,6 +242,7 @@ model VocHeader {
   reviewer             String    @default("")
   closing_notes        String    @default("")
   rating               Int?
+  reviewer_rating      Int?      @default(0)
   feedback_comment     String    @default("")
   escalated            Boolean   @default(false)
   escalation_level     String    @default("")

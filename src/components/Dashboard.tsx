@@ -195,7 +195,19 @@ export default function Dashboard({
   // Compute daily trend for the last 30 days
   const dailyTrendStats = useMemo(() => {
     const dates: { label: string; dateStr: string; count: number }[] = [];
-    const now = new Date('2026-07-20T00:00:00'); // Consistent reference context from current system local time
+    
+    // Use maximum of today or the latest ticket date
+    let refDate = new Date();
+    filteredTickets.forEach(t => {
+      if (t.received_date) {
+        const d = new Date(t.received_date);
+        if (!isNaN(d.getTime()) && d > refDate) {
+          refDate = d;
+        }
+      }
+    });
+
+    const now = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
     
     // Generate the last 30 days
     for (let i = 29; i >= 0; i--) {

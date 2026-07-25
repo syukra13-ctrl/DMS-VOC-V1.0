@@ -33,7 +33,10 @@ export interface VOCTicket {
   pic_followup_notes?: string;
   internal_notes?: string;
   created_by?: string | null;
+  created_by_name?: string | null;
   updated_by?: string | null;
+  updated_by_name?: string | null;
+  reviewer_name?: string | null;
   escalated?: boolean;
   escalation_level?: string;
   sent_reminders?: string;
@@ -67,6 +70,7 @@ export interface VOCTicket {
   reviewer?: string;
   closing_notes: string;
   rating: number | null;
+  reviewer_rating?: number | null;
   feedback_comment: string;
 
   // Computed fields (from server)

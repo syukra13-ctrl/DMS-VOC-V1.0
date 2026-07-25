@@ -384,7 +384,8 @@ export class PrismaService {
     username: string,
     vocNumber: string,
     decision: 'Approve' | 'Return' | 'Reject' | 'Mark as Done',
-    comment: string
+    comment: string,
+    rating?: number
   ): Promise<any> {
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) throw new Error(`VOC Ticket ${vocNumber} not found.`);
@@ -428,15 +429,22 @@ export class PrismaService {
     };
     await repos.VOC_APPROVAL.create(approvalRecord);
 
-    // Update VOC ticket
-    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
+    const updateFields: any = {
       status: nextStatus,
       completion_date: nextStatus === 'DONE' ? (existing.completion_date || new Date().toISOString()) : existing.completion_date,
       review_date,
       review_notes,
       reviewer,
       updated_at: new Date().toISOString()
-    });
+    };
+
+    if (rating && !isNaN(rating) && rating >= 1 && rating <= 5) {
+      updateFields.reviewer_rating = rating;
+      updateFields.rating = rating;
+    }
+
+    // Update VOC ticket
+    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updateFields);
 
     await this.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
     await this.logEvent(username, 'VOC_APPROVAL_FLOW', 'VOC_MODULE', `Processed approval by ${userRole} for VOC ${vocNumber}. Decision: ${decision}. New Status: ${nextStatus}`);

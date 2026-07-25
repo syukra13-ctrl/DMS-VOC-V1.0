@@ -58,6 +58,7 @@ export default function VOCRegistry({
   // Review Modal state
   const [reviewingTicket, setReviewingTicket] = useState<VOCTicket | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewRating, setReviewRating] = useState<number>(5);
 
   // Workflow Handlers
   const handleStartInvestigation = async (vocNumber: string) => {
@@ -110,7 +111,7 @@ export default function VOCRegistry({
       const res = await fetch(`/api/voc/${reviewingTicket.voc_number}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ review_notes: reviewNotes })
+        body: JSON.stringify({ review_notes: reviewNotes, rating: reviewRating })
       });
       if (res.ok) {
         const json = await res.json();
@@ -120,6 +121,7 @@ export default function VOCRegistry({
         onShowToast(`VOC ${reviewingTicket.voc_number} reviewed. Status is now Done.`, 'success');
         setReviewingTicket(null);
         setReviewNotes('');
+        setReviewRating(5);
       } else {
         const err = await res.json().catch(() => ({}));
         onShowToast(err.message || 'Failed to submit review', 'error');
@@ -133,6 +135,7 @@ export default function VOCRegistry({
   const [approvalTicket, setApprovalTicket] = useState<VOCTicket | null>(null);
   const [approvalDecision, setApprovalDecision] = useState<'Approve' | 'Return' | 'Reject'>('Approve');
   const [approvalComment, setApprovalComment] = useState('');
+  const [approvalRating, setApprovalRating] = useState<number>(5);
 
   // Total pages calculation
   const totalRecords = filteredTickets.length;
@@ -169,7 +172,8 @@ export default function VOCRegistry({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           decision: approvalDecision,
-          comment: approvalComment
+          comment: approvalComment,
+          rating: approvalRating
         })
       });
 
@@ -184,6 +188,7 @@ export default function VOCRegistry({
         onShowToast(`Section Head ${approvalDecision === 'Approve' ? 'Approval' : approvalDecision === 'Return' ? 'Return' : 'Rejection'} successfully recorded!`, 'success');
         setApprovalTicket(null);
         setApprovalComment('');
+        setApprovalRating(5);
       } else {
         const errJson = await res.json().catch(() => ({}));
         onShowToast(errJson.message || 'Failed to record approval decision', 'error');
@@ -257,8 +262,16 @@ export default function VOCRegistry({
   useEffect(() => {
     if (masterSources.length === 0) {
       fetch('/api/sheets/MASTER_VOC_SOURCE')
-        .then(res => res.json())
+        .then(async res => {
+          if (!res.ok) return null;
+          const ct = res.headers.get('content-type');
+          if (ct && ct.includes('application/json')) {
+            return res.json();
+          }
+          return null;
+        })
         .then(data => {
+          if (!data) return;
           if (data.success && Array.isArray(data.data)) {
             setMasterSources(data.data);
           } else if (Array.isArray(data)) {
@@ -272,8 +285,16 @@ export default function VOCRegistry({
   useEffect(() => {
     if (isImportModalOpen && masterBranches.length === 0) {
       fetch('/api/sheets/MASTER_BRANCH')
-        .then(res => res.json())
+        .then(async res => {
+          if (!res.ok) return null;
+          const ct = res.headers.get('content-type');
+          if (ct && ct.includes('application/json')) {
+            return res.json();
+          }
+          return null;
+        })
         .then(data => {
+          if (!data) return;
           if (data.success && Array.isArray(data.data)) {
             setMasterBranches(data.data);
           } else if (Array.isArray(data)) {
@@ -626,6 +647,32 @@ export default function VOCRegistry({
       return;
     }
     try {
+      let userMap: Record<string, string> = {};
+      try {
+        const userRes = await fetch('/api/sheets/MASTER_USER');
+        if (userRes.ok) {
+          const json = await userRes.json();
+          const list = json.success ? json.data : (Array.isArray(json) ? json : []);
+          if (Array.isArray(list)) {
+            list.forEach((u: any) => {
+              if (u.username) userMap[String(u.username).trim().toLowerCase()] = u.full_name || u.username;
+              if (u.employee_id) userMap[String(u.employee_id).trim().toLowerCase()] = u.full_name || u.username;
+              if (u.email) userMap[String(u.email).trim().toLowerCase()] = u.full_name || u.username;
+              if (u.full_name) userMap[String(u.full_name).trim().toLowerCase()] = u.full_name;
+            });
+          }
+        }
+      } catch (e) {
+        console.error("Failed to load user map for Excel export", e);
+      }
+
+      const getFullName = (raw?: string | null) => {
+        if (!raw) return '';
+        const trimmed = String(raw).trim();
+        if (!trimmed) return '';
+        return userMap[trimmed.toLowerCase()] || trimmed;
+      };
+
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('VOC Registry Bulk');
 
@@ -650,14 +697,11 @@ export default function VOCRegistry({
         { header: 'Operation Lead', key: 'operation_lead', width: 22 },
         { header: 'Jabatan PIC Follow UP', key: 'pic_followup_role', width: 24 },
         { header: 'Nama PIC Follow UP', key: 'pic_followup', width: 24 },
-        { header: 'Catatan Follow UP PIC', key: 'pic_followup_notes', width: 35 },
-        { header: 'Dibuat Oleh', key: 'created_by', width: 20 },
-        { header: 'Diperbarui Oleh', key: 'updated_by', width: 20 },
+        { header: 'Dibuat Oleh', key: 'created_by', width: 25 },
+        { header: 'Diperbarui Oleh', key: 'updated_by', width: 25 },
 
         // Step 2 — Investigasi & Resolusi
         { header: 'Hasil Validasi', key: 'validation_result', width: 16 },
-        { header: 'Status Validasi', key: 'validation_status', width: 16 },
-        { header: 'Koordinator Area Terassign', key: 'assigned_coordinator', width: 25 },
         { header: 'Problem ID / Issue', key: 'problem_id', width: 22 },
         { header: 'Kategori Akar Masalah', key: 'root_cause_category', width: 24 },
         { header: 'SMART Value', key: 'smart_value', width: 18 },
@@ -667,7 +711,6 @@ export default function VOCRegistry({
         { header: 'Solusi Akhir', key: 'solution', width: 40 },
         { header: 'Catatan Progress', key: 'progress_notes', width: 35 },
         { header: 'Status Progress', key: 'progress_status', width: 20 },
-        { header: 'Persentase Progress (%)', key: 'progress_percent', width: 22 },
         { header: 'Tanggal Respon', key: 'response_date', width: 20 },
 
         // Step 3 — Closing / Penutupan & Bimbingan
@@ -678,7 +721,7 @@ export default function VOCRegistry({
         { header: 'Tanggal Selesai (Completion)', key: 'completion_date', width: 22 },
 
         // Review Operasional
-        { header: 'Reviewer', key: 'reviewer', width: 22 },
+        { header: 'Reviewer', key: 'reviewer', width: 25 },
         { header: 'Tanggal Review', key: 'review_date', width: 20 },
         { header: 'Catatan Review', key: 'review_notes', width: 40 },
 
@@ -704,6 +747,10 @@ export default function VOCRegistry({
 
       // Add worksheet rows
       filteredTickets.forEach(t => {
+        const creatorFullName = t.created_by_name || getFullName(t.created_by) || getFullName(t.timeline?.[0]?.user) || t.created_by || '';
+        const reviewerFullName = t.reviewer_name || getFullName(t.reviewer) || t.reviewer || '';
+        const updatedByFullName = t.updated_by_name || getFullName(t.updated_by) || t.updated_by || '';
+
         worksheet.addRow({
           voc_number: t.voc_number || '',
           voc_type: t.voc_type || 'Komplain',
@@ -721,13 +768,10 @@ export default function VOCRegistry({
           operation_lead: t.operation_lead || '',
           pic_followup_role: t.pic_followup_role || '',
           pic_followup: t.pic_followup || '',
-          pic_followup_notes: t.pic_followup_notes || '',
-          created_by: t.created_by || '',
-          updated_by: t.updated_by || '',
+          created_by: creatorFullName,
+          updated_by: updatedByFullName,
 
           validation_result: t.validation_result || '',
-          validation_status: t.validation_status || '',
-          assigned_coordinator: t.assigned_coordinator || '',
           problem_id: t.problem_id || '',
           root_cause_category: t.root_cause_category || '',
           smart_value: t.smart_value || '',
@@ -737,7 +781,6 @@ export default function VOCRegistry({
           solution: t.solution || '',
           progress_notes: t.progress_notes || '',
           progress_status: t.progress_status || '',
-          progress_percent: t.progress_percent !== undefined && t.progress_percent !== null ? `${t.progress_percent}%` : '0%',
           response_date: t.response_date ? formatDate(t.response_date, true) : '',
 
           agreement_date: t.agreement_date ? formatDate(t.agreement_date) : '',
@@ -746,7 +789,7 @@ export default function VOCRegistry({
           internal_notes: t.internal_notes || '',
           completion_date: t.completion_date ? formatDate(t.completion_date, true) : '',
 
-          reviewer: t.reviewer || '',
+          reviewer: reviewerFullName,
           review_date: t.review_date ? formatDate(t.review_date, true) : '',
           review_notes: t.review_notes || '',
 
@@ -780,14 +823,14 @@ export default function VOCRegistry({
         voc_number: '475569', voc_type: '475569', received_date: '475569', branch: '475569',
         source: '475569', customer: '475569', customer_pic: '475569', driver_id: '475569',
         driver_name: '475569', priority: '475569', category: '475569', complaint_detail: '475569',
-        attachment_url: '475569', operation_lead: '475569', pic_followup_role: '475569', pic_followup: '475569', pic_followup_notes: '475569',
+        attachment_url: '475569', operation_lead: '475569', pic_followup_role: '475569', pic_followup: '475569',
         created_by: '475569', updated_by: '475569',
 
         // Step 2 — Investigasi & Resolusi
-        validation_result: '2563EB', validation_status: '2563EB', assigned_coordinator: '2563EB', problem_id: '2563EB',
+        validation_result: '2563EB', problem_id: '2563EB',
         root_cause_category: '2563EB', smart_value: '2563EB', investigation_notes: '2563EB',
         corrective_action: '2563EB', preventive_action: '2563EB', solution: '2563EB',
-        progress_notes: '2563EB', progress_status: '2563EB', progress_percent: '2563EB', response_date: '2563EB',
+        progress_notes: '2563EB', progress_status: '2563EB', response_date: '2563EB',
 
         // Step 3 — Closing / Penutupan & Bimbingan
         agreement_date: '16A34A', execution_date: '16A34A', closing_notes: '16A34A',
@@ -1475,6 +1518,42 @@ export default function VOCRegistry({
                 </span>
               </div>
 
+              {/* Star Rating Selection for Approval */}
+              {approvalDecision === 'Approve' && (
+                <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider">
+                      Penilaian Performa OL (1 - 5 Bintang) *
+                    </label>
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                      {approvalRating === 1 && '⭐1 - Sangat Buruk'}
+                      {approvalRating === 2 && '⭐2 - Buruk'}
+                      {approvalRating === 3 && '⭐3 - Cukup'}
+                      {approvalRating === 4 && '⭐4 - Baik'}
+                      {approvalRating === 5 && '⭐5 - Sangat Baik'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 pt-0.5">
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setApprovalRating(star)}
+                        className={`p-1 rounded-md text-base transition-transform hover:scale-110 cursor-pointer ${
+                          star <= approvalRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                        }`}
+                        title={`Rating ${star} Star`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                    <span className="text-xs font-black text-slate-700 ml-2">
+                      {approvalRating} / 5
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-semibold">Catatan / Alasan Penolakan</label>
                 <textarea
@@ -1556,6 +1635,40 @@ export default function VOCRegistry({
                 <p><span className="font-bold text-slate-800">Customer:</span> {reviewingTicket.customer}</p>
                 <p><span className="font-bold text-slate-800">Driver:</span> {reviewingTicket.driver_name}</p>
                 <p><span className="font-bold text-slate-800">Corrective Action:</span> {reviewingTicket.corrective_action || 'N/A'}</p>
+              </div>
+
+              {/* Star Rating Selection for Review */}
+              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider">
+                    Penilaian Evaluasi Performa OL (1 - 5 Bintang) *
+                  </label>
+                  <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                    {reviewRating === 1 && '⭐1 - Sangat Buruk'}
+                    {reviewRating === 2 && '⭐2 - Buruk'}
+                    {reviewRating === 3 && '⭐3 - Cukup'}
+                    {reviewRating === 4 && '⭐4 - Baik'}
+                    {reviewRating === 5 && '⭐5 - Sangat Baik'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 pt-0.5">
+                  {[1, 2, 3, 4, 5].map(star => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewRating(star)}
+                      className={`p-1 rounded-md text-base transition-transform hover:scale-110 cursor-pointer ${
+                        star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                      }`}
+                      title={`Rating ${star} Star`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                  <span className="text-xs font-black text-slate-700 ml-2">
+                    {reviewRating} / 5
+                  </span>
+                </div>
               </div>
 
               <div className="space-y-1.5">
