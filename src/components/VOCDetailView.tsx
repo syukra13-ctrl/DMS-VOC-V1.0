@@ -25,6 +25,48 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [submitting, setSubmitting] = useState(false);
   const [isTimelineExpanded, setIsTimelineExpanded] = useState(true);
+  const [masterUsersList, setMasterUsersList] = useState<any[]>([]);
+
+  React.useEffect(() => {
+    fetch('/api/sheets/MASTER_USER')
+      .then(res => res.json())
+      .then(data => {
+        if (Array.isArray(data)) {
+          setMasterUsersList(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const userMap = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    (masterUsersList || []).forEach((u: any) => {
+      if (u.username) {
+        map[String(u.username).trim().toLowerCase()] = u.full_name || u.username;
+        map[String(u.username).trim()] = u.full_name || u.username;
+      }
+      if (u.employee_id) {
+        map[String(u.employee_id).trim().toLowerCase()] = u.full_name || u.username;
+        map[String(u.employee_id).trim()] = u.full_name || u.username;
+      }
+      if (u.email) {
+        map[String(u.email).trim().toLowerCase()] = u.full_name || u.username;
+      }
+      if (u.full_name) {
+        map[String(u.full_name).trim().toLowerCase()] = u.full_name;
+        map[String(u.full_name).trim()] = u.full_name;
+      }
+    });
+    return map;
+  }, [masterUsersList]);
+
+  const resolveUserFullName = React.useCallback((rawUser: string | null | undefined) => {
+    if (!rawUser) return 'System';
+    const trimmed = String(rawUser).trim();
+    if (!trimmed) return 'System';
+    if (trimmed === 'SYSTEM_SLA' || trimmed === 'System') return 'System SLA';
+    return userMap[trimmed.toLowerCase()] || userMap[trimmed] || trimmed;
+  }, [userMap]);
 
   const data = ticketProp ? {
     ticket: ticketProp,
@@ -223,7 +265,6 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         ['Operation Lead', ticket.operation_lead || 'N/A'],
         ['Jabatan PIC Follow UP', ticket.pic_followup_role || 'N/A'],
         ['Nama PIC Follow UP', ticket.pic_followup || 'N/A'],
-        ['Catatan Follow UP PIC', ticket.pic_followup_notes || 'N/A'],
         ['Pengemudi / Driver', `${ticket.driver_name || 'N/A'} (ID: ${ticket.driver_id || 'N/A'})`],
         ['Status VOC', getDisplayStatus(ticket.status) || 'N/A'],
         ['Detail Keluhan Pelanggan', ticket.complaint_detail || 'N/A']
@@ -599,10 +640,11 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
           const match = t.comment.match(/Rating\s*(\d)\/5/i);
           if (match) ratingVal = parseInt(match[1], 10);
         }
+        const rawUser = t.user || t.user_name || t.created_by || 'System';
         items.push({
           id: t.id || `tl-${idx}`,
           timestamp: t.timestamp || t.created_at || new Date().toISOString(),
-          user: t.user || t.created_by || 'System',
+          user: resolveUserFullName(rawUser),
           activity: t.activity || t.action || 'Workflow Log',
           comment: t.comment || t.notes || '',
           rating: ratingVal
@@ -614,7 +656,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         items.push({
           id: 'ms-created',
           timestamp: ticket.created_at || ticket.received_date,
-          user: ticket.created_by || 'System',
+          user: resolveUserFullName(ticket.created_by_name || ticket.created_by || 'System'),
           activity: 'VOC Registered / Created',
           comment: `Complaint registered under branch ${ticket.branch || '-'}. Source: ${ticket.source || '-'}.`
         });
@@ -623,16 +665,16 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         items.push({
           id: 'ms-response',
           timestamp: ticket.response_date,
-          user: ticket.assigned_coordinator || ticket.operation_lead || 'System',
+          user: resolveUserFullName(ticket.assigned_coordinator || ticket.operation_lead || 'System'),
           activity: 'Investigation & Action Plan',
-          comment: `Assigned coordinator: ${ticket.assigned_coordinator || '-'}. Issue: ${ticket.problem_id || '-'}. Root cause: ${ticket.root_cause_category || '-'}.`
+          comment: `Assigned coordinator: ${resolveUserFullName(ticket.assigned_coordinator) || '-'}. Issue: ${ticket.problem_id || '-'}. Root cause: ${ticket.root_cause_category || '-'}.`
         });
       }
       if (ticket.completion_date) {
         items.push({
           id: 'ms-completion',
           timestamp: ticket.completion_date,
-          user: ticket.operation_lead || 'System',
+          user: resolveUserFullName(ticket.operation_lead || 'System'),
           activity: 'VOC Action Completed',
           comment: `Corrective action executed: "${ticket.corrective_action || '-'}"`
         });
@@ -641,7 +683,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         items.push({
           id: 'ms-review',
           timestamp: ticket.review_date,
-          user: ticket.reviewer || 'Reviewer',
+          user: resolveUserFullName(ticket.reviewer_name || ticket.reviewer || 'Reviewer'),
           activity: 'Review Completed',
           comment: `Reviewed with Rating ${ticket.reviewer_rating || ticket.rating || 5}/5. Review notes: "${ticket.review_notes || 'Approved'}"`,
           rating: ticket.reviewer_rating || ticket.rating
@@ -651,7 +693,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         items.push({
           id: 'ms-feedback',
           timestamp: ticket.feedback.submitted_at,
-          user: ticket.customer_pic || 'Customer',
+          user: resolveUserFullName(ticket.customer_pic || 'Customer'),
           activity: 'Customer Feedback Submitted',
           comment: `Customer rating: ${ticket.feedback.rating}/5. Comment: "${ticket.feedback.comment || '-'}"`,
           rating: ticket.feedback.rating
@@ -660,7 +702,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
     }
 
     return items.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-  }, [timeline, ticket]);
+  }, [timeline, ticket, resolveUserFullName]);
 
   // Active status step calculation for visual stepper
   const activeIndex = getStatusStepIndex(ticket.status);
@@ -942,15 +984,13 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
             <InfoField label="Cabang / Branch" value={ticket.branch} />
             <InfoField label="Tanggal Diterima" value={ticket.received_date ? formatDate(ticket.received_date, true) : '—'} />
             <InfoField label="Sumber Pengaduan" value={ticket.source} />
-            <InfoField label="Operation Lead" value={ticket.operation_lead} />
             <InfoField label="Customer Account" value={ticket.customer} />
             <InfoField label="Customer PIC" value={ticket.customer_pic} />
             <InfoField label="Driver / Pengemudi" value={ticket.driver_name ? `${ticket.driver_name} (ID: ${ticket.driver_id || '—'})` : '—'} />
+            <InfoField label="Operation Lead" value={ticket.operation_lead} />
             <InfoField label="Kategori" value={ticket.category} />
             <InfoField label="Prioritas" value={ticket.priority} />
             <InfoField label="PIC Follow Up" value={ticket.pic_followup ? `${ticket.pic_followup} (${ticket.pic_followup_role || '—'})` : '—'} />
-            <InfoField label="Divisi" value={(ticket as any).division} />
-            <TextBoxField label="Catatan Follow Up PIC" value={ticket.pic_followup_notes} />
             
             <TextBoxField label="Detail Keluhan Pelanggan" value={ticket.complaint_detail} />
 

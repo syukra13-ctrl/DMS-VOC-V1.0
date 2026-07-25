@@ -1272,9 +1272,34 @@ app.get('/api/voc/:vocNumber', async (req, res) => {
 
     // Join timeline progress & approvals using direct Prisma queries
     const prisma = getPrismaClient();
-    const timeline = await prisma.vocProgress.findMany({
+    const rawTimeline = await prisma.vocProgress.findMany({
       where: { voc_number: vocNumber },
       orderBy: { timestamp: 'asc' }
+    });
+
+    const allUsers = await repos.MASTER_USER.findAll({ take: 1000 }).catch(() => []);
+    const userMap: Record<string, string> = {};
+    (allUsers || []).forEach((u: any) => {
+      if (u.username) {
+        userMap[String(u.username).trim().toLowerCase()] = u.full_name || u.username;
+        userMap[String(u.username).trim()] = u.full_name || u.username;
+      }
+      if (u.employee_id) {
+        userMap[String(u.employee_id).trim().toLowerCase()] = u.full_name || u.username;
+      }
+      if (u.full_name) {
+        userMap[String(u.full_name).trim().toLowerCase()] = u.full_name;
+      }
+    });
+
+    const timeline = rawTimeline.map((p: any) => {
+      const uRaw = String(p.user || '').trim();
+      const resolved = userMap[uRaw.toLowerCase()] || userMap[uRaw] || uRaw;
+      return {
+        ...p,
+        user: resolved,
+        user_name: resolved
+      };
     });
 
     const approvals = await prisma.vocApproval.findMany({

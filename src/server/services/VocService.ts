@@ -524,6 +524,16 @@ export class VocService {
       const updatedByRaw = String(t.updated_by || '').trim();
       const resolvedUpdatedBy = userMap[updatedByRaw.toLowerCase()] || updatedByRaw || '';
 
+      const resolvedTimeline = timeline.map(p => {
+        const uRaw = String(p.user || '').trim();
+        const resolvedUser = userMap[uRaw.toLowerCase()] || userMap[uRaw] || uRaw;
+        return {
+          ...p,
+          user: resolvedUser,
+          user_name: resolvedUser
+        };
+      });
+
       return {
         ...t,
         created_by: resolvedCreatedBy || t.created_by,
@@ -532,7 +542,7 @@ export class VocService {
         reviewer_name: resolvedReviewer || t.reviewer,
         updated_by: resolvedUpdatedBy || t.updated_by,
         updated_by_name: resolvedUpdatedBy || t.updated_by,
-        timeline,
+        timeline: resolvedTimeline,
         approvals,
         feedback,
         slaConfig
