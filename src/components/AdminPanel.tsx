@@ -34,6 +34,8 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
   // User form modal states
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [editingUsername, setEditingUsername] = useState<string | null>(null);
+  const [deletingUser, setDeletingUser] = useState<string | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
   const [userFormData, setUserFormData] = useState<any>({
     employee_id: '',
     username: '',
@@ -134,25 +136,33 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
   };
 
   // Delete User account
-  const handleDeleteUser = async (targetUsername: string) => {
+  const handleDeleteUser = (targetUsername: string) => {
     if (targetUsername === 'admin') {
       onShowToast('Akun root admin utama tidak dapat dihapus.', 'error');
       return;
     }
-    if (!window.confirm(`Apakah Anda yakin ingin menghapus akun operator: ${targetUsername} secara permanen?`)) {
-      return;
-    }
+    setDeletingUser(targetUsername);
+  };
+
+  const executeDeleteUser = async () => {
+    if (!deletingUser) return;
+    setIsDeletingUser(true);
+    const targetUsername = deletingUser;
 
     try {
       const res = await fetch(`/api/admin/users/${targetUsername}`, { method: 'DELETE' });
       if (res.ok) {
         onShowToast('Akun operator berhasil dihapus secara permanen.', 'success');
+        setDeletingUser(null);
         fetchUsers();
       } else {
-        onShowToast('Gagal menghapus akun operator', 'error');
+        const errJson = await res.json().catch(() => ({}));
+        onShowToast(errJson.message || 'Gagal menghapus akun operator', 'error');
       }
     } catch (err) {
       onShowToast('Kesalahan koneksi jaringan', 'error');
+    } finally {
+      setIsDeletingUser(false);
     }
   };
 
@@ -750,6 +760,46 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
               )}
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete User Confirmation Modal */}
+      {deletingUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-rose-100 text-rose-600 rounded-xl shrink-0">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">Hapus Akun Operator</h3>
+                <p className="text-xs text-slate-500 font-mono mt-0.5">@{deletingUser}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200/60">
+              Apakah Anda yakin ingin <strong className="text-rose-600 font-semibold">MENGHAPUS PERMANEN</strong> akun operator <span className="font-bold text-slate-900">@{deletingUser}</span>? Pengguna tidak akan dapat login lagi ke dalam sistem.
+            </p>
+
+            <div className="flex justify-end items-center gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeletingUser(null)}
+                disabled={isDeletingUser}
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeDeleteUser}
+                disabled={isDeletingUser}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isDeletingUser ? 'Menghapus...' : 'Ya, Hapus Akun'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -701,7 +701,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       }
     }
 
-    return items.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [timeline, ticket, resolveUserFullName]);
 
   // Active status step calculation for visual stepper

@@ -921,8 +921,7 @@ app.delete('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, re
     let success = false;
 
     if (isPermanent && typeof repo.hardDelete === 'function') {
-      success = await repo.hardDelete(idKey, idValue);
-      // Clean up related sub-tables if deleting VOC_HEADER
+      // Clean up related sub-tables before deleting VOC_HEADER
       if (tableName === 'VOC_HEADER' && idKey === 'voc_number') {
         if (repos.VOC_PROGRESS && typeof (repos.VOC_PROGRESS as any).hardDelete === 'function') {
           await (repos.VOC_PROGRESS as any).hardDelete('voc_number', idValue).catch(() => {});
@@ -933,7 +932,11 @@ app.delete('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, re
         if (repos.VOC_FEEDBACK && typeof (repos.VOC_FEEDBACK as any).hardDelete === 'function') {
           await (repos.VOC_FEEDBACK as any).hardDelete('voc_number', idValue).catch(() => {});
         }
+        if (repos.NOTIFICATION && typeof (repos.NOTIFICATION as any).hardDelete === 'function') {
+          await (repos.NOTIFICATION as any).hardDelete('voc_number', idValue).catch(() => {});
+        }
       }
+      success = await repo.hardDelete(idKey, idValue);
     } else {
       success = await repo.delete(idKey, idValue);
     }

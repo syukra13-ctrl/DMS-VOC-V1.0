@@ -60,6 +60,10 @@ export default function VOCRegistry({
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewRating, setReviewRating] = useState<number>(5);
 
+  // Delete Confirmation Modal state
+  const [deletingVocNumber, setDeletingVocNumber] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
   // Workflow Handlers
   const handleStartInvestigation = async (vocNumber: string) => {
     try {
@@ -199,19 +203,24 @@ export default function VOCRegistry({
   };
 
   // Delete VOC Row
-  const handleDeleteTicket = async (vocNumber: string) => {
-    if (!window.confirm(`Apakah Anda yakin ingin MENGHAPUS PERMANEN tiket VOC ${vocNumber}? Data tiket dan seluruh riwayatnya akan dihapus selamanya dari database.`)) {
-      return;
-    }
+  const handleDeleteTicket = (vocNumber: string) => {
+    setDeletingVocNumber(vocNumber);
+  };
+
+  const executeDeleteTicket = async () => {
+    if (!deletingVocNumber) return;
+    setIsDeleting(true);
+    const targetVocNumber = deletingVocNumber;
 
     try {
-      const res = await fetch(`/api/sheets/VOC_HEADER/voc_number/${vocNumber}?permanent=true`, {
+      const res = await fetch(`/api/sheets/VOC_HEADER/voc_number/${targetVocNumber}?permanent=true`, {
         method: 'DELETE'
       });
       if (res.ok) {
-        onShowToast(`Tiket VOC ${vocNumber} berhasil dihapus secara permanen.`, 'success');
+        onShowToast(`Tiket VOC ${targetVocNumber} berhasil dihapus secara permanen.`, 'success');
+        setDeletingVocNumber(null);
         if (onDeleteTicket) {
-          onDeleteTicket(vocNumber);
+          onDeleteTicket(targetVocNumber);
         } else {
           await fetchTickets();
         }
@@ -220,7 +229,9 @@ export default function VOCRegistry({
         onShowToast(errJson.message || 'Gagal menghapus tiket VOC.', 'error');
       }
     } catch (err) {
-      onShowToast('Gagal terhubung ke server', 'error');
+      onShowToast('Terjadi kesalahan koneksi saat menghapus tiket.', 'error');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -1927,6 +1938,56 @@ export default function VOCRegistry({
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingVocNumber && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-rose-100 text-rose-600 rounded-xl shrink-0">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">Hapus Permanen Tiket VOC</h3>
+                <p className="text-xs text-slate-500 font-mono mt-0.5">{deletingVocNumber}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200/60">
+              Apakah Anda yakin ingin <strong className="text-rose-600 font-semibold">MENGHAPUS PERMANEN</strong> tiket VOC <span className="font-bold text-slate-900">{deletingVocNumber}</span>? Data tiket dan seluruh riwayatnya akan dihapus selamanya dari database dan tidak dapat dikembalikan.
+            </p>
+
+            <div className="flex justify-end items-center gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeletingVocNumber(null)}
+                disabled={isDeleting}
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeDeleteTicket}
+                disabled={isDeleting}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Menghapus...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Ya, Hapus Permanen
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

@@ -2041,7 +2041,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                   Live Timeline History
                 </h4>
                 <div className="space-y-3 border-l border-slate-200 pl-3 max-h-48 overflow-y-auto pr-1">
-                  {timeline.map((entry, idx) => (
+                  {[...timeline].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).map((entry, idx) => (
                     <div key={idx} className="relative space-y-1">
                       {/* Circle dot */}
                       <div className="absolute -left-[16.5px] top-1 w-2.5 h-2.5 rounded-full bg-blue-500 border border-white"></div>
