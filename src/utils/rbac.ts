@@ -116,6 +116,10 @@ export function hasPermission(
   if (!user) return false;
 
   const role = user.role || '';
+  if (role === 'Administrator' || role === 'Admin' || role === 'SUPERADMIN') {
+    return true;
+  }
+
   const userPerms = Array.isArray(user.permissions) && user.permissions.length > 0
     ? user.permissions
     : getDefaultPermissionsForRole(role);

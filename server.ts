@@ -238,6 +238,9 @@ const defaultRolePermissions: Record<string, string[]> = {
 
 function userHasPermission(user: any, permissionKey: string): boolean {
   if (!user) return false;
+  if (user.role === 'Administrator' || user.role === 'Admin' || user.role === 'SUPERADMIN') {
+    return true;
+  }
 
   const userPerms = (Array.isArray(user.permissions) && user.permissions.length > 0)
     ? user.permissions

@@ -457,33 +457,33 @@ export default function Dashboard({
       </div>
 
       {/* HERO CARD + STATUS OPERASIONAL SECTION */}
-      <div className="space-y-3">
+      <div className="@container space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
             STATUS OPERASIONAL
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3.5">
-          {/* HERO CARD (2 Columns wide on desktop) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 @min-[800px]:grid-cols-7 gap-3 items-stretch">
+          {/* HERO CARD (2 Columns wide on 7-col layout) */}
           <div
             onClick={() => handleKpiClick('ALL')}
-            className="sm:col-span-2 bg-linear-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl border border-emerald-500/20 shadow-xs flex flex-col justify-between transition-all hover:opacity-95 cursor-pointer group"
+            className="sm:col-span-2 @min-[800px]:col-span-2 bg-linear-to-br from-emerald-600 to-teal-700 text-white p-3.5 rounded-2xl border border-emerald-500/20 shadow-xs flex flex-col justify-between transition-all hover:opacity-95 cursor-pointer group h-full"
           >
             <div className="flex justify-between items-start">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
                   Total VOC ({monthStats.label})
                 </span>
-                <span className="text-3xl font-black block mt-1 tracking-tight">
+                <span className="text-2xl font-black block mt-0.5 tracking-tight">
                   {monthStats.total}
                 </span>
               </div>
-              <div className="p-2.5 bg-white/10 rounded-xl backdrop-blur-xs text-white group-hover:bg-white/20 transition-colors">
-                <Activity className="w-5 h-5" />
+              <div className="p-1.5 bg-white/10 rounded-xl backdrop-blur-xs text-white group-hover:bg-white/20 transition-colors">
+                <Activity className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-emerald-500/30 flex items-center gap-2 text-[11px] text-emerald-100 font-medium">
+            <div className="mt-3 pt-2 border-t border-emerald-500/30 flex items-center gap-1.5 text-[10px] text-emerald-100 font-medium">
               <span className="font-bold text-white">{monthStats.komplain}</span> Komplain
               <span>•</span>
               <span className="font-bold text-white">{monthStats.pujian}</span> Pujian
@@ -495,193 +495,193 @@ export default function Dashboard({
           {/* Card 1: Open */}
           <div
             onClick={() => handleKpiClick('Open')}
-            className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-slate-300 cursor-pointer group"
+            className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-slate-300 cursor-pointer group h-full @min-[800px]:col-span-1"
           >
             <div className="flex justify-between items-start">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Open</span>
-              <div className="p-2 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-100 transition-colors">
-                <Circle className="w-4 h-4" />
+              <div className="p-1.5 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-100 transition-colors shrink-0">
+                <Circle className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-slate-900 tracking-tight">{kpis.open}</span>
-              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Menunggu diproses</span>
+            <div className="mt-auto pt-2">
+              <span className="text-xl font-bold text-slate-900 tracking-tight">{kpis.open}</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Menunggu diproses</span>
             </div>
           </div>
 
           {/* Card 2: On Progress */}
           <div
             onClick={() => handleKpiClick('On Progress')}
-            className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-blue-300 cursor-pointer group"
+            className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-blue-300 cursor-pointer group h-full @min-[800px]:col-span-1"
           >
             <div className="flex justify-between items-start">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">On Progress</span>
-              <div className="p-2 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-100 transition-colors">
-                <Loader2 className="w-4 h-4 group-hover:animate-spin" />
+              <div className="p-1.5 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-100 transition-colors shrink-0">
+                <Loader2 className="w-3.5 h-3.5 group-hover:animate-spin" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-slate-900 tracking-tight">{kpis.onProgress}</span>
-              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Dalam penanganan</span>
+            <div className="mt-auto pt-2">
+              <span className="text-xl font-bold text-slate-900 tracking-tight">{kpis.onProgress}</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Dalam penanganan</span>
             </div>
           </div>
 
           {/* Card 3: Complete */}
           <div
             onClick={() => handleKpiClick('Complete')}
-            className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-blue-300 cursor-pointer group"
+            className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-blue-300 cursor-pointer group h-full @min-[800px]:col-span-1"
           >
             <div className="flex justify-between items-start">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Complete</span>
-              <div className="p-2 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-100 transition-colors">
-                <CheckCircle2 className="w-4 h-4" />
+              <div className="p-1.5 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-100 transition-colors shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-slate-900 tracking-tight">{kpis.complete}</span>
-              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Menunggu verifikasi</span>
+            <div className="mt-auto pt-2">
+              <span className="text-xl font-bold text-slate-900 tracking-tight">{kpis.complete}</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Menunggu verifikasi</span>
             </div>
           </div>
 
           {/* Card 4: Done */}
           <div
             onClick={() => handleKpiClick('Done')}
-            className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-emerald-300 cursor-pointer group"
+            className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-emerald-300 cursor-pointer group h-full @min-[800px]:col-span-1"
           >
             <div className="flex justify-between items-start">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Done</span>
-              <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl group-hover:bg-emerald-100 transition-colors">
-                <BadgeCheck className="w-4 h-4" />
+              <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-xl group-hover:bg-emerald-100 transition-colors shrink-0">
+                <BadgeCheck className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-slate-900 tracking-tight">{kpis.done}</span>
-              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Selesai ditangani</span>
+            <div className="mt-auto pt-2">
+              <span className="text-xl font-bold text-slate-900 tracking-tight">{kpis.done}</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Selesai ditangani</span>
             </div>
           </div>
 
           {/* Card 5: Over SLA */}
           <div
             onClick={() => handleKpiClick('OVER_SLA')}
-            className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-rose-300 cursor-pointer group"
+            className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-rose-300 cursor-pointer group h-full @min-[800px]:col-span-1"
           >
             <div className="flex justify-between items-start">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{t.status.overSla}</span>
-              <div className="p-2 bg-rose-50 text-rose-600 rounded-xl group-hover:bg-rose-100 transition-colors">
-                <Clock className="w-4 h-4" />
+              <div className="p-1.5 bg-rose-50 text-rose-600 rounded-xl group-hover:bg-rose-100 transition-colors shrink-0">
+                <Clock className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-rose-600 tracking-tight">{kpis.overSla}</span>
-              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Melebihi batas SLA</span>
+            <div className="mt-auto pt-2">
+              <span className="text-xl font-bold text-rose-600 tracking-tight">{kpis.overSla}</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Melebihi batas SLA</span>
             </div>
           </div>
         </div>
       </div>
 
       {/* PERFORMA PENANGANAN & KRITIK SARAN SECTIONS */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 pt-2">
+      <div className="@container grid grid-cols-1 @min-[800px]:grid-cols-5 gap-5 pt-1">
         {/* SECTION 2: PERFORMA PENANGANAN (3 Columns) */}
-        <div className="lg:col-span-3 space-y-3 lg:border-r lg:border-slate-200 lg:pr-6">
+        <div className="@min-[800px]:col-span-3 space-y-3 @min-[800px]:border-r @min-[800px]:border-slate-200 @min-[800px]:pr-5">
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400 block">
             PERFORMA PENANGANAN
           </span>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            {/* Card 6: Average Response (Komplain Only) */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
+            {/* Card 6: Response Time (Komplain Only) */}
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between h-full">
               <div className="flex justify-between items-start">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Avg Response Time</span>
-                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                  <TrendingUp className="w-4 h-4" />
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate" title="Response Time">Response Time</span>
+                <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
+                  <TrendingUp className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <div className="mt-3">
+              <div className="mt-auto pt-2">
                 {kpis.responseCount < 3 ? (
-                  <span className="text-sm font-semibold text-slate-400 italic block">Belum cukup data</span>
+                  <span className="text-xs font-semibold text-slate-400 italic block">Belum cukup data</span>
                 ) : (
                   <>
-                    <span className={`text-2xl font-bold tracking-tight ${kpis.avgResponseTime <= 24 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    <span className={`text-xl font-bold tracking-tight ${kpis.avgResponseTime <= 24 ? 'text-emerald-600' : 'text-rose-600'}`}>
                       {kpis.avgResponseTime}h
                     </span>
                     <span className="text-[10px] font-semibold text-slate-500 block mt-0.5">Target: ≤ 24h</span>
                   </>
                 )}
-                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Respon awal komplain</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Respon awal komplain</span>
               </div>
             </div>
 
-            {/* Card 7: Average Resolution (Komplain Only) */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between">
+            {/* Card 7: Resolution Time (Komplain Only) */}
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between h-full">
               <div className="flex justify-between items-start">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Avg Resolution Time</span>
-                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                  <Clock className="w-4 h-4" />
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate" title="Resolution Time">Resolution Time</span>
+                <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
+                  <Clock className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <div className="mt-3">
+              <div className="mt-auto pt-2">
                 {kpis.resolutionCount < 3 ? (
-                  <span className="text-sm font-semibold text-slate-400 italic block">Belum cukup data</span>
+                  <span className="text-xs font-semibold text-slate-400 italic block">Belum cukup data</span>
                 ) : (
                   <>
-                    <span className={`text-2xl font-bold tracking-tight ${kpis.avgResolutionTime <= 36 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    <span className={`text-xl font-bold tracking-tight ${kpis.avgResolutionTime <= 36 ? 'text-emerald-600' : 'text-rose-600'}`}>
                       {kpis.avgResolutionTime}h
                     </span>
                     <span className="text-[10px] font-semibold text-slate-500 block mt-0.5">Target: 24h - 48h</span>
                   </>
                 )}
-                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Penyelesaian komplain</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Penyelesaian komplain</span>
               </div>
             </div>
 
             {/* Card 8: Customer Satisfaction */}
-            <div className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between">
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between h-full">
               <div className="flex justify-between items-start">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Satisfaction</span>
-                <div className="p-2 bg-amber-50 text-amber-500 rounded-xl">
-                  <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate" title="Satisfaction">Satisfaction</span>
+                <div className="p-1.5 bg-amber-50 text-amber-500 rounded-xl shrink-0">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                 </div>
               </div>
-              <div className="mt-3">
-                <span className="text-2xl font-bold text-slate-900 tracking-tight">
+              <div className="mt-auto pt-2">
+                <span className="text-xl font-bold text-slate-900 tracking-tight">
                   {kpis.avgRating === 'N/A' ? 'N/A' : `${kpis.avgRating} / 5`}
                 </span>
-                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Rata-rata CSAT rating</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Rata-rata CSAT rating</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* SECTION 3: KRITIK & SARAN (2 Columns) */}
-        <div className="lg:col-span-2 space-y-3 lg:pl-2">
+        <div className="@min-[800px]:col-span-2 space-y-3 @min-[800px]:pl-1">
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400 block">
             KRITIK & SARAN
           </span>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
             {/* Card 9: Tindak Lanjut Kritik & Saran */}
             <div
               onClick={() => handleKpiClick('ALL', 'KRITIK_SARAN')}
-              className="bg-white p-4.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-slate-300 cursor-pointer group"
+              className="bg-white p-3.5 rounded-2xl border border-slate-100 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-slate-300 cursor-pointer group h-full"
             >
               <div className="flex justify-between items-start">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tindak Lanjut</span>
-                <div className={`p-2 rounded-xl transition-colors ${followUpIconStyle}`}>
-                  <CheckCircle2 className="w-4 h-4" />
+                <div className={`p-1.5 rounded-xl transition-colors shrink-0 ${followUpIconStyle}`}>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <div className="mt-3">
-                <span className="text-xl font-bold text-slate-900 tracking-tight">
+              <div className="mt-auto pt-2">
+                <span className="text-lg font-bold text-slate-900 tracking-tight">
                   {kpis.doneKritikSaran}/{kpis.totalKritikSaran} ({kpis.kritikSaranFollowUpRate}%)
                 </span>
-                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">Kritik/saran tuntas</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">Kritik/saran tuntas</span>
               </div>
             </div>
 
             {/* Card 10: Kritik/Saran Menunggu Tindak Lanjut */}
             <div
               onClick={() => handleKpiClick('UNDER REVIEW', 'KRITIK_SARAN')}
-              className={`p-4.5 rounded-2xl border flex flex-col justify-between transition-all hover:-translate-y-0.5 cursor-pointer group ${
+              className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-all hover:-translate-y-0.5 cursor-pointer group h-full ${
                 kpis.pendingKritikSaran > 0 
                   ? 'border-amber-200 bg-amber-50/30 hover:border-amber-400' 
                   : 'border-slate-100 bg-white hover:border-slate-300'
@@ -689,21 +689,21 @@ export default function Dashboard({
             >
               <div className="flex justify-between items-start">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Menunggu TL</span>
-                <div className={`p-2 rounded-xl transition-colors ${
+                <div className={`p-1.5 rounded-xl transition-colors shrink-0 ${
                   kpis.pendingKritikSaran > 0 
                     ? 'bg-amber-100 text-amber-700' 
                     : 'bg-slate-50 text-slate-400'
                 }`}>
-                  <AlertCircle className="w-4 h-4" />
+                  <AlertCircle className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <div className="mt-3">
-                <span className={`text-2xl font-bold tracking-tight ${
+              <div className="mt-auto pt-2">
+                <span className={`text-xl font-bold tracking-tight ${
                   kpis.pendingKritikSaran > 0 ? 'text-amber-700' : 'text-slate-900'
                 }`}>
                   {kpis.pendingKritikSaran}
                 </span>
-                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal">
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-normal leading-tight">
                   {kpis.pendingKritikSaran > 0 ? 'Perlu tindakan review' : 'Semua tuntas'}
                 </span>
               </div>
