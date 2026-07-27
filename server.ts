@@ -1092,11 +1092,48 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
   const importedTickets: any[] = [];
   const errors: string[] = [];
 
+  const createdMasterSummary = {
+    drivers: 0,
+    sources: 0,
+    customers: 0,
+    categories: 0,
+    branches: 0,
+    details: {
+      drivers: [] as string[],
+      sources: [] as string[],
+      customers: [] as string[],
+      categories: [] as string[],
+      branches: [] as string[],
+    }
+  };
+
+  // Helper to generate unique 4-digit formatted ID
+  const generateUniqueMasterId = async (repo: any, idKey: string, prefix: string) => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const num = Math.floor(1000 + Math.random() * 9000);
+      const candidateId = `${prefix}-${num}`;
+      const exists = await repo.findOne(idKey, candidateId);
+      if (!exists) return candidateId;
+    }
+    return `${prefix}-${Date.now().toString().slice(-4)}`;
+  };
+
   try {
-    const masterSources = await repos.MASTER_VOC_SOURCE.findAll();
-    const activeSourceNames = Array.isArray(masterSources)
-      ? masterSources.filter((s: any) => (s.status || 'ACTIVE').toUpperCase() === 'ACTIVE').map((s: any) => String(s.name || '').trim().toLowerCase())
-      : [];
+    // Load existing master data into memory for fast lookup & in-flight updates
+    const rawSources = (await repos.MASTER_VOC_SOURCE.findAll().catch(() => [])) || [];
+    const masterSources: any[] = Array.isArray(rawSources) ? rawSources : [];
+
+    const rawBranches = (await repos.MASTER_BRANCH.findAll().catch(() => [])) || [];
+    const masterBranches: any[] = Array.isArray(rawBranches) ? rawBranches : [];
+
+    const rawCustomers = (await repos.MASTER_CUSTOMER.findAll().catch(() => [])) || [];
+    const masterCustomers: any[] = Array.isArray(rawCustomers) ? rawCustomers : [];
+
+    const rawCategories = (await repos.MASTER_CATEGORY.findAll().catch(() => [])) || [];
+    const masterCategories: any[] = Array.isArray(rawCategories) ? rawCategories : [];
+
+    const rawDrivers = (await repos.MASTER_DRIVER.findAll().catch(() => [])) || [];
+    const masterDrivers: any[] = Array.isArray(rawDrivers) ? rawDrivers : [];
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -1110,33 +1147,152 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
         continue;
       }
 
-      // Validate VOC Source against Master VOC Source
-      if (activeSourceNames.length > 0 && row.source) {
-        const sourceVal = String(row.source).trim().toLowerCase();
-        if (!activeSourceNames.includes(sourceVal)) {
-          errors.push(`Row ${rowNum}: Source "${row.source}" is not registered in Master VOC Source.`);
-          continue;
-        }
-      }
-
       // Check driver_id or driver_name
       if ((!row.driver_id || String(row.driver_id).trim() === '') && (!row.driver_name || String(row.driver_name).trim() === '')) {
         errors.push(`Row ${rowNum}: Either driver_id or driver_name must be filled.`);
         continue;
       }
 
-      // 2. Lookup driver name/id if missing
-      let driver_id = String(row.driver_id || '').trim();
-      let driver_name = String(row.driver_name || '').trim();
-      if (driver_id && !driver_name) {
-        const dObj = await repos.MASTER_DRIVER.findOne('id', driver_id);
-        driver_name = dObj ? dObj.name : 'Unknown Driver';
-      } else if (!driver_id && driver_name) {
-        const dObj = await repos.MASTER_DRIVER.findOne('name', driver_name);
-        driver_id = dObj ? dObj.id : 'DR-UNKNOWN';
+      // --- AUTO-PROVISION MASTER BRANCH ---
+      const rowBranch = String(row.branch).trim();
+      let branchMatch = masterBranches.find((b: any) =>
+        String(b.name || '').trim().toLowerCase() === rowBranch.toLowerCase() ||
+        String(b.code || '').trim().toLowerCase() === rowBranch.toLowerCase()
+      );
+      if (!branchMatch) {
+        const brnId = await generateUniqueMasterId(repos.MASTER_BRANCH, 'id', 'BRN');
+        const code = rowBranch.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'BRN';
+        const newBranchObj = {
+          id: brnId,
+          name: rowBranch,
+          code,
+          area: 'Central',
+          status: 'ACTIVE',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        await repos.MASTER_BRANCH.create(newBranchObj).catch(() => {});
+        masterBranches.push(newBranchObj);
+        createdMasterSummary.branches++;
+        if (!createdMasterSummary.details.branches.includes(rowBranch)) {
+          createdMasterSummary.details.branches.push(rowBranch);
+        }
       }
 
-      // 3. Resolve or Generate voc_number
+      // --- AUTO-PROVISION MASTER VOC SOURCE ---
+      const rowSource = String(row.source).trim();
+      let sourceMatch = masterSources.find((s: any) =>
+        String(s.name || '').trim().toLowerCase() === rowSource.toLowerCase()
+      );
+      if (!sourceMatch) {
+        const srcId = await generateUniqueMasterId(repos.MASTER_VOC_SOURCE, 'id', 'SRC');
+        const newSourceObj = {
+          id: srcId,
+          name: rowSource,
+          description: 'Auto-generated dari import data historis',
+          status: 'ACTIVE',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        await repos.MASTER_VOC_SOURCE.create(newSourceObj).catch(() => {});
+        masterSources.push(newSourceObj);
+        createdMasterSummary.sources++;
+        if (!createdMasterSummary.details.sources.includes(rowSource)) {
+          createdMasterSummary.details.sources.push(rowSource);
+        }
+      }
+
+      // --- AUTO-PROVISION MASTER CUSTOMER ---
+      const rowCustomer = String(row.customer).trim();
+      const rowCustomerPic = String(row.customer_pic).trim();
+      let customerMatch = masterCustomers.find((c: any) =>
+        String(c.name || '').trim().toLowerCase() === rowCustomer.toLowerCase()
+      );
+      if (!customerMatch) {
+        const custId = await generateUniqueMasterId(repos.MASTER_CUSTOMER, 'id', 'CUST');
+        const newCustObj = {
+          id: custId,
+          name: rowCustomer,
+          industry: 'General / Lainnya',
+          contact_person: rowCustomerPic,
+          status: 'ACTIVE',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        await repos.MASTER_CUSTOMER.create(newCustObj).catch(() => {});
+        masterCustomers.push(newCustObj);
+        createdMasterSummary.customers++;
+        if (!createdMasterSummary.details.customers.includes(rowCustomer)) {
+          createdMasterSummary.details.customers.push(rowCustomer);
+        }
+      }
+
+      // --- AUTO-PROVISION MASTER CATEGORY ---
+      const rowCategory = String(row.category).trim();
+      let categoryMatch = masterCategories.find((c: any) =>
+        String(c.name || '').trim().toLowerCase() === rowCategory.toLowerCase()
+      );
+      if (!categoryMatch) {
+        const catId = await generateUniqueMasterId(repos.MASTER_CATEGORY, 'id', 'CAT');
+        const newCatObj = {
+          id: catId,
+          name: rowCategory,
+          description: 'Auto-generated dari import data historis',
+          status: 'ACTIVE',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        await repos.MASTER_CATEGORY.create(newCatObj).catch(() => {});
+        masterCategories.push(newCatObj);
+        createdMasterSummary.categories++;
+        if (!createdMasterSummary.details.categories.includes(rowCategory)) {
+          createdMasterSummary.details.categories.push(rowCategory);
+        }
+      }
+
+      // --- AUTO-PROVISION MASTER DRIVER ---
+      let driver_id = String(row.driver_id || '').trim();
+      let driver_name = String(row.driver_name || '').trim();
+
+      let driverMatch: any = null;
+      if (driver_id) {
+        driverMatch = masterDrivers.find((d: any) => String(d.id || '').trim().toLowerCase() === driver_id.toLowerCase());
+      }
+      if (!driverMatch && driver_name) {
+        driverMatch = masterDrivers.find((d: any) => String(d.name || '').trim().toLowerCase() === driver_name.toLowerCase());
+      }
+
+      if (driverMatch) {
+        driver_id = driverMatch.id || driver_id;
+        driver_name = driverMatch.name || driver_name;
+      } else {
+        // Auto-create new Master Driver
+        if (!driver_id) {
+          driver_id = await generateUniqueMasterId(repos.MASTER_DRIVER, 'id', 'DRV');
+        }
+        if (!driver_name) {
+          driver_name = driver_id;
+        }
+        const newDriverObj = {
+          id: driver_id,
+          name: driver_name,
+          license_no: '-',
+          phone_number: '-',
+          status: 'ACTIVE',
+          branch: rowBranch,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        await repos.MASTER_DRIVER.create(newDriverObj).catch(() => {});
+        masterDrivers.push(newDriverObj);
+        createdMasterSummary.drivers++;
+        const driverLabel = `${driver_name} (${driver_id})`;
+        if (!createdMasterSummary.details.drivers.includes(driverLabel)) {
+          createdMasterSummary.details.drivers.push(driverLabel);
+        }
+      }
+
+      // Resolve or Generate voc_number
       let voc_number = String(row.voc_number || '').trim();
       if (voc_number) {
         const existing = await repos.VOC_HEADER.findOne('voc_number', voc_number);
@@ -1148,7 +1304,7 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
         voc_number = await PrismaService.generateVocNumber();
       }
 
-      // 4. Calculate estimated due date from priority
+      // Calculate estimated due date from priority SLA
       const priority = String(row.priority).trim().toUpperCase();
       const slaHours = (await repos.MASTER_SLA.findOne('priority', priority))?.resolution_hours || 48;
       
@@ -1164,7 +1320,7 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
       const receivedTime = new Date(parsedReceivedDate).getTime();
       const estimated_due_date = new Date(receivedTime + slaHours * 3600 * 1000).toISOString();
 
-      // 5. Build ticket object
+      // Build ticket object
       const rating = (row.rating === undefined || row.rating === null || String(row.rating).trim() === '') ? null : parseInt(row.rating, 10);
 
       let importStatus = String(row.status || 'Open').trim();
@@ -1180,15 +1336,15 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
       const newTicket = {
         voc_number,
         voc_type: String(row.voc_type || 'Komplain').trim(),
-        branch: String(row.branch).trim(),
+        branch: rowBranch,
         received_date: parsedReceivedDate,
-        source: String(row.source).trim(),
-        customer: String(row.customer).trim(),
-        customer_pic: String(row.customer_pic).trim(),
+        source: rowSource,
+        customer: rowCustomer,
+        customer_pic: rowCustomerPic,
         driver_id,
         driver_name,
         priority,
-        category: String(row.category).trim(),
+        category: rowCategory,
         complaint_detail: String(row.complaint_detail).trim(),
         operation_lead: String(row.operation_lead).trim(),
         status: importStatus,
@@ -1223,11 +1379,11 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
         sent_reminders: ''
       };
 
-      // 6. Insert into database
+      // Insert ticket into database
       const created = await repos.VOC_HEADER.create(newTicket);
       importedTickets.push(created);
 
-      // 7. Add timeline record for each ticket
+      // Add timeline record for each ticket
       await PrismaService.addTimelineRecord(
         voc_number,
         username,
@@ -1236,13 +1392,24 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
       );
     }
 
-    // 8. Log the bulk action to SYSTEM_LOG
+    // Invalidate masterCache if master entities were auto-created
+    if (
+      createdMasterSummary.drivers > 0 ||
+      createdMasterSummary.sources > 0 ||
+      createdMasterSummary.customers > 0 ||
+      createdMasterSummary.categories > 0 ||
+      createdMasterSummary.branches > 0
+    ) {
+      masterCache.clear();
+    }
+
+    // Log the bulk action to SYSTEM_LOG
     if (importedTickets.length > 0) {
       await PrismaService.logEvent(
         username,
         'BULK_IMPORT_VOC',
         'VOC_MODULE',
-        `Successfully bulk-imported ${importedTickets.length} VOC tickets from Excel file.`
+        `Successfully bulk-imported ${importedTickets.length} VOC tickets. Auto-added Master Data: Drivers(${createdMasterSummary.drivers}), Sources(${createdMasterSummary.sources}), Customers(${createdMasterSummary.customers}), Categories(${createdMasterSummary.categories}), Branches(${createdMasterSummary.branches}).`
       );
     }
 
@@ -1251,6 +1418,7 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
       message: `Successfully imported ${importedTickets.length} tickets. ${errors.length} rows skipped due to errors.`,
       importedCount: importedTickets.length,
       skippedCount: errors.length,
+      createdMaster: createdMasterSummary,
       errors
     });
 

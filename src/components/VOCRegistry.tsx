@@ -64,6 +64,9 @@ export default function VOCRegistry({
   const [deletingVocNumber, setDeletingVocNumber] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
+  // Import Summary Modal state
+  const [importSummaryReport, setImportSummaryReport] = useState<any>(null);
+
   // Workflow Handlers
   const handleStartInvestigation = async (vocNumber: string) => {
     try {
@@ -569,13 +572,6 @@ export default function VOCRegistry({
           rowErrors.push('VOC Type tidak valid (harus Komplain/Pujian/Kritik/Saran)');
         }
 
-        const validSources = masterSources.length > 0
-          ? masterSources.filter((s: any) => (s.status || 'ACTIVE').toUpperCase() === 'ACTIVE').map((s: any) => s.name)
-          : ['WhatsApp', 'Email', 'Phone', 'Direct', 'Solcen', 'Visit Customer'];
-        if (rowData.source && !validSources.some(s => s.toLowerCase() === rowData.source.toLowerCase())) {
-          rowErrors.push(`Source "${rowData.source}" tidak valid (harus salah satu dari Master VOC Source: ${validSources.join(', ')})`);
-        }
-
         const validPriorities = ['HIGH', 'LOW'];
         if (rowData.priority && !validPriorities.includes(rowData.priority.toUpperCase())) {
           rowErrors.push('Priority tidak valid (harus HIGH/LOW)');
@@ -592,13 +588,6 @@ export default function VOCRegistry({
           const isDup = tickets.some(t => t.voc_number.toLowerCase() === rowData.voc_number.toLowerCase());
           if (isDup) {
             rowErrors.push(`Nomor VOC ${rowData.voc_number} sudah terdaftar di database (duplikat)`);
-          }
-        }
-
-        if (rowData.branch && masterBranches.length > 0) {
-          const branchExists = masterBranches.some(b => b.name.toLowerCase() === rowData.branch.toLowerCase());
-          if (!branchExists) {
-            rowErrors.push(`Cabang "${rowData.branch}" tidak valid`);
           }
         }
 
@@ -636,10 +625,15 @@ export default function VOCRegistry({
 
       const resData = await res.json();
       if (res.ok && resData.success) {
-        onShowToast(`${resData.importedCount} tiket berhasil diimpor, ${resData.skippedCount} baris di-skip karena error.`, 'success');
         setIsImportModalOpen(false);
         setParsedRows([]);
         await fetchTickets();
+
+        if (resData.createdMaster) {
+          setImportSummaryReport(resData);
+        } else {
+          onShowToast(`${resData.importedCount} tiket berhasil diimpor.`, 'success');
+        }
       } else {
         onShowToast(resData.message || 'Gagal melakukan bulk import.', 'error');
       }
@@ -1987,6 +1981,130 @@ export default function VOCRegistry({
                     Ya, Hapus Permanen
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Import Master Data Summary Report Modal */}
+      {importSummaryReport && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-emerald-100 text-emerald-700 rounded-xl shrink-0">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Laporan Ringkasan Bulk Import</h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    {importSummaryReport.importedCount} tiket berhasil diimpor ({importSummaryReport.skippedCount} baris di-skip)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportSummaryReport(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
+                Sistem secara otomatis telah mendaftarkan entri baru ke <strong>Master Data</strong> untuk data historis yang belum terdaftar:
+              </p>
+
+              <div className="grid grid-cols-1 gap-2.5">
+                {importSummaryReport.createdMaster?.drivers > 0 && (
+                  <div className="p-3 bg-emerald-50/70 border border-emerald-100 rounded-xl">
+                    <div className="font-bold text-emerald-900 flex items-center justify-between">
+                      <span>🚚 Master Driver Baru</span>
+                      <span className="px-2 py-0.5 bg-emerald-200/80 text-emerald-800 rounded-full text-[10px] font-mono">{importSummaryReport.createdMaster.drivers} entri</span>
+                    </div>
+                    <ul className="mt-1.5 list-disc list-inside text-slate-700 text-[11px] space-y-0.5">
+                      {importSummaryReport.createdMaster.details?.drivers?.map((d: string, idx: number) => (
+                        <li key={idx} className="font-mono">{d}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {importSummaryReport.createdMaster?.customers > 0 && (
+                  <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl">
+                    <div className="font-bold text-blue-900 flex items-center justify-between">
+                      <span>🏢 Master Customer Baru</span>
+                      <span className="px-2 py-0.5 bg-blue-200/80 text-blue-800 rounded-full text-[10px] font-mono">{importSummaryReport.createdMaster.customers} entri</span>
+                    </div>
+                    <ul className="mt-1.5 list-disc list-inside text-slate-700 text-[11px] space-y-0.5">
+                      {importSummaryReport.createdMaster.details?.customers?.map((c: string, idx: number) => (
+                        <li key={idx} className="font-mono">{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {importSummaryReport.createdMaster?.sources > 0 && (
+                  <div className="p-3 bg-purple-50/70 border border-purple-100 rounded-xl">
+                    <div className="font-bold text-purple-900 flex items-center justify-between">
+                      <span>📥 Master VOC Source Baru</span>
+                      <span className="px-2 py-0.5 bg-purple-200/80 text-purple-800 rounded-full text-[10px] font-mono">{importSummaryReport.createdMaster.sources} entri</span>
+                    </div>
+                    <ul className="mt-1.5 list-disc list-inside text-slate-700 text-[11px] space-y-0.5">
+                      {importSummaryReport.createdMaster.details?.sources?.map((s: string, idx: number) => (
+                        <li key={idx} className="font-mono">{s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {importSummaryReport.createdMaster?.categories > 0 && (
+                  <div className="p-3 bg-amber-50/70 border border-amber-100 rounded-xl">
+                    <div className="font-bold text-amber-900 flex items-center justify-between">
+                      <span>🏷️ Master Kategori Baru</span>
+                      <span className="px-2 py-0.5 bg-amber-200/80 text-amber-800 rounded-full text-[10px] font-mono">{importSummaryReport.createdMaster.categories} entri</span>
+                    </div>
+                    <ul className="mt-1.5 list-disc list-inside text-slate-700 text-[11px] space-y-0.5">
+                      {importSummaryReport.createdMaster.details?.categories?.map((cat: string, idx: number) => (
+                        <li key={idx} className="font-mono">{cat}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {importSummaryReport.createdMaster?.branches > 0 && (
+                  <div className="p-3 bg-teal-50/70 border border-teal-100 rounded-xl">
+                    <div className="font-bold text-teal-900 flex items-center justify-between">
+                      <span>📍 Master Cabang Baru</span>
+                      <span className="px-2 py-0.5 bg-teal-200/80 text-teal-800 rounded-full text-[10px] font-mono">{importSummaryReport.createdMaster.branches} entri</span>
+                    </div>
+                    <ul className="mt-1.5 list-disc list-inside text-slate-700 text-[11px] space-y-0.5">
+                      {importSummaryReport.createdMaster.details?.branches?.map((b: string, idx: number) => (
+                        <li key={idx} className="font-mono">{b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(!importSummaryReport.createdMaster?.drivers &&
+                  !importSummaryReport.createdMaster?.customers &&
+                  !importSummaryReport.createdMaster?.sources &&
+                  !importSummaryReport.createdMaster?.categories &&
+                  !importSummaryReport.createdMaster?.branches) && (
+                  <p className="text-slate-500 italic text-center py-2">Tidak ada Master Data baru yang ditambahkan (semua data sudah ada di Master Data).</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setImportSummaryReport(null)}
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                Selesai & Mengerti
               </button>
             </div>
           </div>
