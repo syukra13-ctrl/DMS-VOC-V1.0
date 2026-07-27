@@ -697,7 +697,7 @@ export default function VOCRegistry({
         { header: 'Nama Driver', key: 'driver_name', width: 22 },
         { header: 'Prioritas', key: 'priority', width: 14 },
         { header: 'Kategori', key: 'category', width: 20 },
-        { header: 'Detail Keluhan', key: 'complaint_detail', width: 45 },
+        { header: 'Detail VOC', key: 'complaint_detail', width: 45 },
         { header: 'URL Lampiran Bukti', key: 'attachment_url', width: 35 },
         { header: 'Operation Lead', key: 'operation_lead', width: 22 },
         { header: 'Jabatan PIC Follow UP', key: 'pic_followup_role', width: 24 },

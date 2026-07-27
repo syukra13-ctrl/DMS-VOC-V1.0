@@ -267,7 +267,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         ['Nama PIC Follow UP', ticket.pic_followup || 'N/A'],
         ['Pengemudi / Driver', `${ticket.driver_name || 'N/A'} (ID: ${ticket.driver_id || 'N/A'})`],
         ['Status VOC', getDisplayStatus(ticket.status) || 'N/A'],
-        ['Detail Keluhan Pelanggan', ticket.complaint_detail || 'N/A']
+        ['Detail VOC Pelanggan', ticket.complaint_detail || 'N/A']
       ];
 
       autoTable(doc, {
@@ -502,7 +502,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       addDetailRow('Nama Pengemudi', ticket.driver_name, 'Driver ID', ticket.driver_id);
       addDetailRow('Lead Operasional', ticket.operation_lead, 'Jabatan PIC Follow UP', ticket.pic_followup_role || '-');
       addDetailRow('Nama PIC Follow UP', ticket.pic_followup || '-', 'Dibuat Oleh', ticket.created_by_name || ticket.created_by || '-');
-      addDetailRow('Detail Keluhan', ticket.complaint_detail);
+      addDetailRow('Detail VOC', ticket.complaint_detail);
       worksheet.addRow([]);
 
       // 2. INVESTIGASI & RESOLUSI (STEP 2) - On Progress status badge color (Blue)
@@ -992,7 +992,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
             <InfoField label="Prioritas" value={ticket.priority} />
             <InfoField label="PIC Follow Up" value={ticket.pic_followup ? `${ticket.pic_followup} (${ticket.pic_followup_role || '—'})` : '—'} />
             
-            <TextBoxField label="Detail Keluhan Pelanggan" value={ticket.complaint_detail} />
+            <TextBoxField label="Detail VOC Pelanggan" value={ticket.complaint_detail} />
 
             {/* Lampiran Bukti */}
             <div className="col-span-1 md:col-span-2 space-y-1.5">

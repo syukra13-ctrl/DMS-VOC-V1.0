@@ -288,7 +288,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         if (!payload.pic_followup || !payload.pic_followup.trim()) errors.push('PIC Follow UP');
         if (!payload.customer) errors.push('Customer');
         if (!payload.driver_id) errors.push('Pengemudi (Driver)');
-        if (!payload.complaint_detail || !payload.complaint_detail.trim()) errors.push('Detail Keluhan');
+        if (!payload.complaint_detail || !payload.complaint_detail.trim()) errors.push('Detail VOC');
         if (payload.voc_type === 'Komplain' && !payload.category) {
           errors.push('Kategori VOC');
         }
@@ -1040,7 +1040,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <label className="block text-xs font-bold text-slate-600 mb-1">{t.form.complaint_detail} *</label>
                       <textarea
                         rows={4}
-                        placeholder="Masukkan umpan balik customer dan detail keluhan secara tepat..."
+                        placeholder="Masukkan umpan balik customer dan detail VOC secara tepat..."
                         value={ticketData.complaint_detail || ''}
                         disabled={isStep1Saved}
                         onChange={e => setTicketData({ ...ticketData, complaint_detail: e.target.value })}
