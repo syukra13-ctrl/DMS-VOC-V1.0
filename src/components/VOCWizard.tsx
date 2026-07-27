@@ -238,8 +238,17 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     }
   }, [localEditingTicketNumber]);
 
+  // Permission & Demo Mode calculation
+  const canCreateReal = hasPermission(user, 'create_voc');
+  const canViewDemo = hasPermission(user, 'view_voc_wizard_demo');
+  const isDemoMode = !canCreateReal && canViewDemo;
+
   // Save current Step to database
   const handleSaveStep = async (stepToSave: number, isDraft: boolean = false, dataOverride?: any): Promise<boolean> => {
+    if (isDemoMode) {
+      onShowToast('Mode Demo — tidak dapat menyimpan data sungguhan.', 'error');
+      return false;
+    }
     setLoading(true);
     try {
       const isCreate = !localEditingTicketNumber;
@@ -577,11 +586,22 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
       {/* Top Title Banner */}
       <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">
-            {localEditingTicketNumber ? `Manage Ticket ${localEditingTicketNumber}` : 'Create New VOC Ticket'}
-          </h2>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-xl font-bold text-slate-800">
+              {localEditingTicketNumber ? `Manage Ticket ${localEditingTicketNumber}` : 'Create New VOC Ticket'}
+            </h2>
+            {isDemoMode && (
+              <span className="bg-amber-100 text-amber-800 border border-amber-300 font-extrabold px-2.5 py-0.5 rounded-full text-[10px] tracking-wider uppercase flex items-center gap-1 shadow-2xs">
+                <span>⚠️</span> MODE DEMO
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
-            {localEditingTicketNumber ? 'Update investigation step-by-step and resolve complaints.' : 'Record and submit new customer complaints.'}
+            {isDemoMode
+              ? 'Mode Demo — Anda dapat melihat & mengisi form untuk pengujian, tetapi tidak dapat menyimpan data ke database.'
+              : localEditingTicketNumber
+              ? 'Update investigation step-by-step and resolve complaints.'
+              : 'Record and submit new customer complaints.'}
           </p>
         </div>
         <button
@@ -1154,8 +1174,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <button
                         type="button"
                         onClick={() => handleSaveStep(1, true)}
-                        disabled={loading}
-                        className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 transition-colors flex items-center gap-1"
+                        disabled={loading || isDemoMode}
+                        title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                        className="px-4 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
                         Save Draft
@@ -1163,8 +1184,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <button
                         type="button"
                         onClick={() => handleSaveStep(1, false)}
-                        disabled={loading}
-                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-blue-100"
+                        disabled={loading || isDemoMode}
+                        title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-blue-100 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         {loading ? 'Submitting...' : 'Submit VOC'}
@@ -1372,8 +1394,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <button
                         type="button"
                         onClick={() => handleSaveStep(2, true)}
-                        disabled={loading || isStep2Disabled}
-                        className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                        disabled={loading || isStep2Disabled || isDemoMode}
+                        title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                        className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
                         Save Draft
@@ -1382,8 +1405,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <button
                         type="button"
                         onClick={() => handleSaveStep(2, false)}
-                        disabled={loading || isStep2Disabled}
-                        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-blue-100"
+                        disabled={loading || isStep2Disabled || isDemoMode}
+                        title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-blue-100 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         {loading ? 'Processing...' : 'Complete Investigation'}
@@ -1589,8 +1613,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                         <button
                           type="button"
                           onClick={() => handleSaveStep(2, true)}
-                          disabled={loading || isStep2Disabled}
-                          className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer border border-slate-200"
+                          disabled={loading || isStep2Disabled || isDemoMode}
+                          title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                          className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer border border-slate-200"
                         >
                           <Save className="w-3.5 h-3.5 text-slate-500" />
                           Simpan Draft Penyelidikan (Langkah 2)
@@ -1692,8 +1717,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <button
                         type="button"
                         onClick={() => handleSaveStep(2, true)}
-                        disabled={loading || isStep2Disabled}
-                        className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                        disabled={loading || isStep2Disabled || isDemoMode}
+                        title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                        className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
                         Save Draft
@@ -1702,8 +1728,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <button
                         type="button"
                         onClick={() => handleSaveStep(2, false)}
-                        disabled={loading || isStep2Disabled}
-                        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-blue-100 cursor-pointer"
+                        disabled={loading || isStep2Disabled || isDemoMode}
+                        title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-blue-100 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         {loading
@@ -1860,8 +1887,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                     <button
                       type="button"
                       onClick={() => handleSaveStep(3, true)}
-                      disabled={loading || isStep3Disabled}
-                      className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                      disabled={loading || isStep3Disabled || isDemoMode}
+                      title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                      className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" />
                       Save Draft
@@ -1870,8 +1898,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                     <button
                       type="button"
                       onClick={() => handleSaveStep(3, false)}
-                      disabled={loading || isStep3Disabled}
-                      className="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-100"
+                      disabled={loading || isStep3Disabled || isDemoMode}
+                      title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
+                      className="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-100"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       {loading ? 'Processing...' : 'Complete VOC'}
@@ -2135,7 +2164,13 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
               </button>
               <button
                 type="button"
+                disabled={loading || isDemoMode}
+                title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
                 onClick={async () => {
+                  if (isDemoMode) {
+                    onShowToast('Mode Demo — tidak dapat menyimpan data sungguhan.', 'error');
+                    return;
+                  }
                   const id = newDriverData.id.trim();
                   const name = newDriverData.name.trim().replace(/\s+/g, ' ').toUpperCase();
                   const phone = newDriverData.phone_number.trim();
@@ -2291,7 +2326,13 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
               </button>
               <button
                 type="button"
+                disabled={loading || isDemoMode}
+                title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
                 onClick={async () => {
+                  if (isDemoMode) {
+                    onShowToast('Mode Demo — tidak dapat menyimpan data sungguhan.', 'error');
+                    return;
+                  }
                   const id = newCustomerData.id.trim();
                   const name = newCustomerData.name.trim();
                   const industry = newCustomerData.industry.trim();

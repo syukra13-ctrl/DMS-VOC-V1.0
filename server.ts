@@ -220,7 +220,7 @@ const defaultRolePermissions: Record<string, string[]> = {
     'manage_master_data',
     'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history', 'restore_backup',
     'export_reports', 'import_voc_bulk', 'view_customer_feedback',
-    'assign_ticket_to_ol'
+    'assign_ticket_to_ol', 'view_voc_wizard_demo'
   ],
   'Function Head': [
     'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'

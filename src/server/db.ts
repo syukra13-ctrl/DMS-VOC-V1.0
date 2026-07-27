@@ -44,7 +44,7 @@ export function getInitialDatabaseStructure() {
           'view_dashboard', 'view_voc_registry', 'view_reports', 'view_master_data', 'view_system_security',
           'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'delete_voc',
           'manage_master_data', 'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history', 'restore_backup',
-          'export_reports', 'import_voc_bulk', 'view_customer_feedback', 'assign_ticket_to_ol'
+          'export_reports', 'import_voc_bulk', 'view_customer_feedback', 'assign_ticket_to_ol', 'view_voc_wizard_demo'
         ]
       },
       {
@@ -203,7 +203,8 @@ export function getInitialDatabaseStructure() {
       { code: "PERM-18", name: "export_reports", category: "E. DATA & LAPORAN", description: "Ekspor Laporan Bisnis" },
       { code: "PERM-19", name: "import_voc_bulk", category: "E. DATA & LAPORAN", description: "Impor Bulk Tiket VOC" },
       { code: "PERM-20", name: "view_customer_feedback", category: "E. DATA & LAPORAN", description: "Lihat Ulasan Pelanggan" },
-      { code: "PERM-21", name: "assign_ticket_to_ol", category: "F. KHUSUS ADMINISTRATOR", description: "Tugaskan Tiket ke Operation Lead" }
+      { code: "PERM-21", name: "assign_ticket_to_ol", category: "F. KHUSUS ADMINISTRATOR", description: "Tugaskan Tiket ke Operation Lead" },
+      { code: "PERM-22", name: "view_voc_wizard_demo", category: "B. AKSI TIKET VOC", description: "Lihat Form VOC Wizard (Mode Demo)" }
     ],
     VOC_HEADER: [
       {

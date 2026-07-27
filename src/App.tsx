@@ -20,6 +20,23 @@ import { User, VOCTicket } from './types.js';
 import { t, formatDateTimeWIB } from './locales/id.js';
 import { hasPermission } from './utils/rbac.js';
 
+// Helper to calculate initial route based on user permissions
+const getInitialRouteForUser = (userData: any): string => {
+  if (!userData) return 'dashboard';
+  const navItems = [
+    { id: 'dashboard', perm: 'view_dashboard' },
+    { id: 'registry', perm: 'view_voc_registry' },
+    { id: 'reports', perm: 'view_reports' },
+    { id: 'master-data', perm: 'view_master_data' },
+    { id: 'admin', perm: 'view_system_security' }
+  ];
+  const allowed = navItems.filter(item => hasPermission(userData, item.perm));
+  if (allowed.length > 0) {
+    return allowed[0].id;
+  }
+  return 'no_access';
+};
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -262,12 +279,9 @@ export default function App() {
           const json = await res.json();
           const userData = json.success ? json.data : json;
           setUser(userData);
-          // Auto route based on authorization roles
-          if (userData.role === 'Koordinator Area' || userData.role === 'Driver Coordinator') {
-            setCurrentRoute('registry');
-          } else {
-            setCurrentRoute('dashboard');
-          }
+          // Auto route based on user permissions
+          const startRoute = getInitialRouteForUser(userData);
+          setCurrentRoute(startRoute);
         }
       } catch (err) {
         console.error('Session authentication check error:', err);
@@ -494,11 +508,8 @@ export default function App() {
         setUser(userData);
         showToast(`Welcome back, ${userData.username}!`, 'success');
         
-        if (userData.role === 'Koordinator Area' || userData.role === 'Driver Coordinator') {
-          setCurrentRoute('registry');
-        } else {
-          setCurrentRoute('dashboard');
-        }
+        const startRoute = getInitialRouteForUser(userData);
+        setCurrentRoute(startRoute);
       } else {
         const err = await res.json();
         setAuthError(err.message || 'Authentication failed. Please verify credentials.');
@@ -932,6 +943,20 @@ export default function App() {
               </div>
             )}
 
+
+            {currentRoute === 'no_access' && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-4 max-w-md mx-auto my-12 shadow-xs">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-100">
+                  <AlertOctagon className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="font-bold text-slate-900 text-base">Akses Terbatas</h3>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Anda belum memiliki akses ke halaman manapun, hubungi Administrator.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {currentRoute === 'dashboard' && (
               <Dashboard

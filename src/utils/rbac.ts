@@ -30,6 +30,7 @@ export const RBAC_CATEGORIES: PermissionCategory[] = [
     description: 'Izin untuk membuat, mengubah, menyetujui, dan menghapus tiket VOC',
     permissions: [
       { key: 'create_voc', label: 'Buat Tiket VOC Baru', description: 'Dapat membuat registrasi VOC baru (Step 1)' },
+      { key: 'view_voc_wizard_demo', label: 'Lihat Form VOC Wizard (Mode Demo)', description: 'Dapat membuka & mencoba form VOC dalam mode demo tanpa dapat menyimpan data' },
       { key: 'edit_step1', label: 'Edit Step 1 (Registrasi)', description: 'Mengubah detail data registrasi VOC' },
       { key: 'edit_step2', label: 'Edit Step 2 (Investigasi & Resolusi)', description: 'Mengisi investigasi, akar masalah & rencana tindakan' },
       { key: 'edit_step3', label: 'Edit Step 3 (Penutupan & Bimbingan)', description: 'Mengisi bimbingan driver & evaluasi penutupan' },

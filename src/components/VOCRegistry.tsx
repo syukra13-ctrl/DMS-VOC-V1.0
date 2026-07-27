@@ -43,7 +43,7 @@ export default function VOCRegistry({
   setGlobalSearch
 }: VOCRegistryProps) {
   // Dynamic permission checks from RBAC
-  const canCreate = hasPermission(user, 'create_voc');
+  const canCreate = hasPermission(user, 'create_voc') || hasPermission(user, 'view_voc_wizard_demo');
   const canDelete = hasPermission(user, 'delete_voc');
   const canApprove = hasPermission(user, 'approve_reject_voc');
   const canStartInvestigation = hasPermission(user, 'edit_step2') || hasPermission(user, 'create_voc');

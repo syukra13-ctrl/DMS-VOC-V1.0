@@ -425,7 +425,7 @@ export class MigrationService {
       'view_dashboard', 'view_voc_registry', 'view_reports', 'view_master_data', 'view_system_security',
       'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'delete_voc',
       'manage_master_data', 'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history', 'restore_backup',
-      'export_reports', 'import_voc_bulk', 'view_customer_feedback', 'assign_ticket_to_ol'
+      'export_reports', 'import_voc_bulk', 'view_customer_feedback', 'assign_ticket_to_ol', 'view_voc_wizard_demo'
     ];
 
     try {
