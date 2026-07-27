@@ -571,8 +571,8 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
 
   const statusUpper = (ticketData.status || '').toUpperCase();
   const isStep1Saved = !!localEditingTicketNumber && statusUpper !== 'DRAFT';
-  const isStep2Disabled = !isStep1Saved || ['COMPLETE', 'REVIEW', 'DONE'].includes(statusUpper);
-  const isStep3Disabled = !localEditingTicketNumber || ['DRAFT', 'OPEN', 'ON PROGRESS'].includes(statusUpper) || statusUpper === 'DONE';
+  const isStep2Disabled = !isDemoMode && (!isStep1Saved || ['COMPLETE', 'REVIEW', 'DONE'].includes(statusUpper));
+  const isStep3Disabled = !isDemoMode && (!localEditingTicketNumber || ['DRAFT', 'OPEN', 'ON PROGRESS'].includes(statusUpper) || statusUpper === 'DONE');
 
   const isStepCompleted = (stepNum: number) => {
     if (stepNum === 1) return isStep1Saved;
@@ -652,7 +652,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                   <button
                     key={s.step}
                     type="button"
-                    disabled={!localEditingTicketNumber && s.step > 1} // Prevent skipping during fresh creation
+                    disabled={!localEditingTicketNumber && s.step > 1 && !isDemoMode} // Allow viewing all steps in demo mode
                     onClick={() => setCurrentStep(s.step)}
                     className="flex flex-col items-center flex-1 text-center group"
                   >
