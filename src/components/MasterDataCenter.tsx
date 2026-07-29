@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { User } from '../types.js';
 import { SkeletonLoader } from './SkeletonLoader.js';
+import { toProperCase, toUpperCaseText } from '../utils/textFormat.js';
 
 interface MasterDataCenterProps {
   user: User;
@@ -850,14 +851,21 @@ export default function MasterDataCenter({ user, onShowToast }: MasterDataCenter
                         placeholder={`Masukkan ${f.label.toLowerCase()}...`}
                         value={formData[f.key] === undefined ? '' : formData[f.key]}
                         onChange={e => {
-                          let val = e.target.value;
-                          if (selectedTableKey === 'MASTER_DRIVER' && f.key === 'name') {
-                            val = val.toUpperCase();
+                          setFormData({ ...formData, [f.key]: e.target.value });
+                        }}
+                        onBlur={() => {
+                          if (formData[f.key]) {
+                            if (selectedTableKey === 'MASTER_DRIVER' && f.key === 'name') {
+                              setFormData(prev => ({ ...prev, [f.key]: toProperCase(prev[f.key]) }));
+                            } else if (selectedTableKey === 'MASTER_CUSTOMER' && f.key === 'name') {
+                              setFormData(prev => ({ ...prev, [f.key]: toUpperCaseText(prev[f.key]) }));
+                            } else if (selectedTableKey === 'MASTER_CUSTOMER_PIC' && f.key === 'name') {
+                              setFormData(prev => ({ ...prev, [f.key]: toProperCase(prev[f.key]) }));
+                            }
                           }
-                          setFormData({ ...formData, [f.key]: val });
                         }}
                         className={`w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-hidden focus:border-blue-600 transition-colors ${
-                          selectedTableKey === 'MASTER_DRIVER' && f.key === 'name' ? 'uppercase' : ''
+                          selectedTableKey === 'MASTER_CUSTOMER' && f.key === 'name' ? 'uppercase' : ''
                         }`}
                       />
                     )}

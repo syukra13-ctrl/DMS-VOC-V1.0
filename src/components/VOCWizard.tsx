@@ -7,6 +7,7 @@ import {
 import { VOCTicket, User, TimelineEntry } from '../types.js';
 import { t, translateStatus, translatePriority, formatDate } from '../locales/id.js';
 import { hasPermission } from '../utils/rbac.js';
+import { toProperCase, toUpperCaseText } from '../utils/textFormat.js';
 
 interface VOCWizardProps {
   user: User;
@@ -197,6 +198,15 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     loadMasterData();
   }, []);
 
+  const getInitialStepFromStatus = (status?: string): number => {
+    if (!status) return 1;
+    const s = status.toUpperCase().trim();
+    if (s === 'NEW' || s === 'OPEN') return 2;
+    if (['ON PROGRESS', 'ON_PROGRESS', 'UNDER INVESTIGATION', 'ACTION IN PROGRESS', 'RETURNED'].includes(s)) return 3;
+    if (['COMPLETE', 'REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'RESOLVED', 'CLOSED'].includes(s)) return 4;
+    return 1;
+  };
+
   // Load ticket details ONCE when wizard opens for edit
   useEffect(() => {
     if (localEditingTicketNumber) {
@@ -210,6 +220,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         setTicketData(ticket);
         setTimeline(ticket.timeline || []);
         setApprovals(ticket.approvals || []);
+        setCurrentStep(getInitialStepFromStatus(ticket.status));
         return;
       }
 
@@ -229,6 +240,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
             setTicketData(ticket);
             setTimeline(data.timeline || []);
             setApprovals(data.approvals || []);
+            setCurrentStep(getInitialStepFromStatus(ticket.status));
           } else {
             onShowToast('Failed to load VOC ticket details', 'error');
           }
@@ -821,7 +833,14 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                           value={customerSearch}
                           disabled={isStep1Saved}
                           onFocus={() => setCustomerDropdownOpen(true)}
-                          onBlur={() => setTimeout(() => setCustomerDropdownOpen(false), 250)}
+                          onBlur={() => {
+                            const formatted = toUpperCaseText(customerSearch);
+                            if (formatted !== customerSearch) {
+                              setCustomerSearch(formatted);
+                              setTicketData(prev => ({ ...prev, customer: formatted }));
+                            }
+                            setTimeout(() => setCustomerDropdownOpen(false), 250);
+                          }}
                           onChange={e => {
                             setCustomerSearch(e.target.value);
                             setCustomerDropdownOpen(true);
@@ -829,7 +848,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                               setTicketData(prev => ({ ...prev, customer: '' }));
                             }
                           }}
-                          className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all font-semibold text-slate-700"
+                          className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all font-semibold text-slate-700 uppercase"
                         />
                         <span className="absolute right-3 top-3 text-slate-400 pointer-events-none text-xs">▼</span>
                       </div>
@@ -883,6 +902,11 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                         value={ticketData.customer_pic || ''}
                         disabled={isStep1Saved}
                         onChange={e => setTicketData({ ...ticketData, customer_pic: e.target.value })}
+                        onBlur={() => {
+                          if (ticketData.customer_pic) {
+                            setTicketData(prev => ({ ...prev, customer_pic: toProperCase(prev.customer_pic) }));
+                          }
+                        }}
                         className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-medium text-slate-700"
                       />
                     </div>
@@ -896,7 +920,13 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                           value={driverSearch}
                           disabled={isStep1Saved}
                           onFocus={() => setDriverDropdownOpen(true)}
-                          onBlur={() => setTimeout(() => setDriverDropdownOpen(false), 250)}
+                          onBlur={() => {
+                            const formatted = toProperCase(driverSearch);
+                            if (formatted !== driverSearch) {
+                              setDriverSearch(formatted);
+                            }
+                            setTimeout(() => setDriverDropdownOpen(false), 250);
+                          }}
                           onChange={e => {
                             setDriverSearch(e.target.value);
                             setDriverDropdownOpen(true);
@@ -1020,6 +1050,11 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                         value={ticketData.pic_followup || ''}
                         disabled={isStep1Saved}
                         onChange={e => setTicketData({ ...ticketData, pic_followup: e.target.value })}
+                        onBlur={() => {
+                          if (ticketData.pic_followup) {
+                            setTicketData(prev => ({ ...prev, pic_followup: toProperCase(prev.pic_followup) }));
+                          }
+                        }}
                         className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors text-slate-700"
                       />
                     </div>
@@ -2124,12 +2159,17 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                 <label className="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap *</label>
                 <input
                   type="text"
-                  placeholder="misal. AHMAD SODIKIN"
+                  placeholder="misal. Ahmad Sodikin"
                   value={newDriverData.name}
-                  onChange={e => setNewDriverData({ ...newDriverData, name: e.target.value.toUpperCase() })}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-semibold text-slate-700 uppercase"
+                  onChange={e => setNewDriverData({ ...newDriverData, name: e.target.value })}
+                  onBlur={() => {
+                    if (newDriverData.name) {
+                      setNewDriverData(prev => ({ ...prev, name: toProperCase(prev.name) }));
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-semibold text-slate-700"
                 />
-                <span className="text-[10px] text-slate-400 block mt-1">Otomatis diubah ke KAPITAL dan dibersihkan dari spasi berlebih.</span>
+                <span className="text-[10px] text-slate-400 block mt-1">Format Proper Case (kapital di awal tiap kata).</span>
               </div>
 
               <div>
@@ -2177,7 +2217,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                     return;
                   }
                   const id = newDriverData.id.trim();
-                  const name = newDriverData.name.trim().replace(/\s+/g, ' ').toUpperCase();
+                  const name = toProperCase(newDriverData.name.trim().replace(/\s+/g, ' '));
                   const phone = newDriverData.phone_number.trim();
                   const branch = newDriverData.branch.trim();
 
@@ -2283,7 +2323,12 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                   placeholder="Nama Lengkap Perusahaan"
                   value={newCustomerData.name}
                   onChange={e => setNewCustomerData({ ...newCustomerData, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-medium text-slate-700"
+                  onBlur={() => {
+                    if (newCustomerData.name) {
+                      setNewCustomerData(prev => ({ ...prev, name: toUpperCaseText(prev.name) }));
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-medium text-slate-700 uppercase"
                 />
               </div>
 
@@ -2339,7 +2384,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                     return;
                   }
                   const id = newCustomerData.id.trim();
-                  const name = newCustomerData.name.trim();
+                  const name = toUpperCaseText(newCustomerData.name.trim());
                   const industry = newCustomerData.industry.trim();
                   const contact = newCustomerData.contact_person.trim();
 

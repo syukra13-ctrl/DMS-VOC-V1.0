@@ -67,49 +67,6 @@ export default function VOCRegistry({
   // Import Summary Modal state
   const [importSummaryReport, setImportSummaryReport] = useState<any>(null);
 
-  // Workflow Handlers
-  const handleStartInvestigation = async (vocNumber: string) => {
-    try {
-      const res = await fetch(`/api/voc/${vocNumber}/start-investigation`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const updatedTicket = json.data;
-        if (onUpdateTicket) onUpdateTicket(updatedTicket);
-        await fetchTickets();
-        onShowToast(`Investigation started for VOC ${vocNumber}. Status is now On Progress.`, 'success');
-      } else {
-        const err = await res.json().catch(() => ({}));
-        onShowToast(err.message || 'Failed to start investigation', 'error');
-      }
-    } catch (err) {
-      onShowToast('Connection error', 'error');
-    }
-  };
-
-  const handleCompleteVoc = async (vocNumber: string) => {
-    try {
-      const res = await fetch(`/api/voc/${vocNumber}/complete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const updatedTicket = json.data;
-        if (onUpdateTicket) onUpdateTicket(updatedTicket);
-        await fetchTickets();
-        onShowToast(`VOC ${vocNumber} completed successfully. Status is now Complete.`, 'success');
-      } else {
-        const err = await res.json().catch(() => ({}));
-        onShowToast(err.message || 'Failed to complete VOC', 'error');
-      }
-    } catch (err) {
-      onShowToast('Connection error', 'error');
-    }
-  };
-
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewingTicket) return;
@@ -1279,7 +1236,7 @@ export default function VOCRegistry({
                             <>
                               {canStartInvestigation && (
                                 <button
-                                  onClick={() => handleStartInvestigation(t.voc_number)}
+                                  onClick={() => onNavigate('wizard', t.voc_number)}
                                   className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg transition-all border border-amber-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
                                   title="Start Investigation"
                                 >
@@ -1305,7 +1262,7 @@ export default function VOCRegistry({
                           ) : normalizedStatus === 'ON PROGRESS' || normalizedStatus === 'ON_PROGRESS' || normalizedStatus === 'UNDER INVESTIGATION' || normalizedStatus === 'ACTION IN PROGRESS' || normalizedStatus === 'RETURNED' ? (
                             <>
                               <button
-                                onClick={() => handleCompleteVoc(t.voc_number)}
+                                onClick={() => onNavigate('wizard', t.voc_number)}
                                 className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition-all border border-blue-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
                                 title="Complete VOC"
                               >
