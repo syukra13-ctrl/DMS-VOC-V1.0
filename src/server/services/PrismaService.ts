@@ -413,6 +413,9 @@ export class PrismaService {
       timelineActivity = 'Approved & Done';
     } else if (decision === 'Return' || decision === 'Reject') {
       nextStatus = 'On Progress';
+      review_date = new Date().toISOString();
+      review_notes = comment || '';
+      reviewer = username;
       timelineActivity = 'Returned to On Progress';
     }
 
@@ -431,14 +434,15 @@ export class PrismaService {
 
     const updateFields: any = {
       status: nextStatus,
-      completion_date: nextStatus === 'DONE' ? (existing.completion_date || new Date().toISOString()) : existing.completion_date,
+      completion_date: (nextStatus === 'Done' || nextStatus === 'DONE') ? (existing.completion_date || new Date().toISOString()) : existing.completion_date,
       review_date,
       review_notes,
       reviewer,
+      closing_notes: (decision === 'Return' || decision === 'Reject') ? (comment || '') : existing.closing_notes,
       updated_at: new Date().toISOString()
     };
 
-    if (rating && !isNaN(rating) && rating >= 1 && rating <= 5) {
+    if (decision === 'Approve' && rating && !isNaN(rating) && rating >= 1 && rating <= 5) {
       updateFields.reviewer_rating = rating;
       updateFields.rating = rating;
     }

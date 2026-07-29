@@ -20,7 +20,7 @@ interface VOCDetailViewProps {
 }
 
 export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowToast, user, onUpdateTicket }: VOCDetailViewProps) {
-  const [approvalDecision, setApprovalDecision] = useState<'Approve' | 'Reject' | null>(null);
+  const [approvalDecision, setApprovalDecision] = useState<'Approve' | 'Return' | 'Reject' | null>(null);
   const [approvalComment, setApprovalComment] = useState('');
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [submitting, setSubmitting] = useState(false);
@@ -105,58 +105,46 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
     return 'Koordinator Area';
   };
 
-  // Submit Review notes to make case DONE
+  // Submit Review / Approval decision
   const handleApprovalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticketProp || !approvalDecision) return;
+
+    if ((approvalDecision === 'Reject' || approvalDecision === 'Return') && !approvalComment.trim()) {
+      onShowToast('Alasan penolakan / pengembalian wajib diisi', 'error');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
-      const norm = ticketProp.status ? ticketProp.status.toUpperCase() : 'OPEN';
-      if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
-        const res = await fetch(`/api/voc/${ticketProp.voc_number}/review`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reviewNotes: approvalComment, rating: reviewRating })
-        });
-
-        if (res.ok) {
-          const json = await res.json();
-          if (onUpdateTicket) {
-            onUpdateTicket(json.data);
-          }
-          onShowToast(`Review successfully recorded! Status changed to Done.`, 'success');
-          setApprovalDecision(null);
-          setApprovalComment('');
-        } else {
-          const errJson = await res.json().catch(() => ({}));
-          onShowToast(errJson.message || 'Failed to record review notes', 'error');
-        }
-        return;
-      }
-
-      // Legacy fallback
       const res = await fetch(`/api/voc/${ticketProp.voc_number}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          decision: approvalDecision,
-          comment: approvalComment
+          decision: approvalDecision === 'Approve' ? 'Approve' : 'Return',
+          comment: approvalComment,
+          rating: approvalDecision === 'Approve' ? reviewRating : undefined
         })
       });
 
       if (res.ok) {
         const json = await res.json();
-        const updatedTicket = json.success ? json.data : json;
+        const updatedTicket = json.data || (json.success ? json.data : json);
         if (onUpdateTicket) {
           onUpdateTicket(updatedTicket);
         }
-        onShowToast(`Function Head ${approvalDecision === 'Approve' ? 'Approval' : 'Rejection'} successfully recorded!`, 'success');
+        if (approvalDecision === 'Approve') {
+          onShowToast(`Review approved & VOC marked as Done!`, 'success');
+        } else {
+          onShowToast(`VOC rejected & returned to On Progress.`, 'success');
+        }
         setApprovalDecision(null);
         setApprovalComment('');
+        setReviewRating(5);
       } else {
         const errJson = await res.json().catch(() => ({}));
-        onShowToast(errJson.message || 'Failed to record approval decision', 'error');
+        onShowToast(errJson.message || 'Failed to record review decision', 'error');
       }
     } catch (err) {
       onShowToast('Connection error', 'error');
@@ -816,28 +804,6 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
           {/* Active Workflow Action Button */}
           {(() => {
             const norm = ticket.status ? ticket.status.toUpperCase() : 'OPEN';
-            if (norm === 'OPEN' || norm === 'NEW') {
-              return (
-                <button
-                  onClick={handleStartInvestigation}
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-amber-100 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Start Investigation
-                </button>
-              );
-            }
-            if (norm === 'ON PROGRESS' || norm === 'ON_PROGRESS' || norm === 'UNDER INVESTIGATION' || norm === 'ACTION IN PROGRESS' || norm === 'RETURNED') {
-              return (
-                <button
-                  onClick={handleCompleteVoc}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-100 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Complete VOC
-                </button>
-              );
-            }
             if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
               return (
                 <button
@@ -1466,118 +1432,111 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
             className="bg-white rounded-3xl shadow-xl border border-slate-150 max-w-md w-full overflow-hidden p-6 space-y-4 animate-slide-up"
           >
             <div className="flex justify-between items-start">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                {(() => {
-                  const norm = ticket.status ? ticket.status.toUpperCase() : '';
-                  if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
-                    return '📝 Submit Operational Review';
-                  }
-                  return approvalDecision === 'Approve' ? '🟢 Konfirmasi Persetujuan' : '🔴 Konfirmasi Penolakan';
-                })()}
-              </h3>
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Operational Review Workflow</span>
+                <h3 className="text-sm font-bold text-slate-800">Review VOC #{ticket.voc_number}</h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setApprovalDecision(null)}
-                className="text-slate-400 hover:text-slate-600 text-sm font-bold"
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-4">
-              <p className="text-xs font-semibold text-slate-600">
-                {(() => {
-                  const norm = ticket.status ? ticket.status.toUpperCase() : '';
-                  if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
-                    return `Enter your detailed operational review notes and final closing remarks to mark VOC ticket #${ticket.voc_number} as DONE.`;
-                  }
-                  return approvalDecision === 'Approve'
-                    ? `Anda menyetujui detail penyelesaian dan menutup tiket VOC #${ticket.voc_number}.`
-                    : `Anda menolak tiket VOC #${ticket.voc_number} dan mengembalikannya ke Koordinator Area / Operation Lead untuk diperbaiki.`;
-                })()}
-              </p>
+            <div className="space-y-3.5 text-xs">
+              {/* Decision Toggle */}
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Aksi Keputusan *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setApprovalDecision('Approve')}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      approvalDecision === 'Approve'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-100'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    🟢 Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApprovalDecision('Return')}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      approvalDecision === 'Return' || approvalDecision === 'Reject'
+                        ? 'bg-rose-50 text-rose-700 border-rose-300 ring-2 ring-rose-100'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    🔴 Reject / Return
+                  </button>
+                </div>
+              </div>
 
               {/* Show automatic metadata */}
-              {(() => {
-                const norm = ticket.status ? ticket.status.toUpperCase() : '';
-                if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
-                  return (
-                    <>
-                      <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px] text-slate-600 font-medium">
-                        <div>
-                          <span className="text-[9px] uppercase text-slate-400 block font-bold">Reviewer</span>
-                          <span>{user?.username || 'You'}</span>
-                        </div>
-                        <div>
-                          <span className="text-[9px] uppercase text-slate-400 block font-bold">Role</span>
-                          <span>{user?.role ? getReviewerRole(user?.role) : 'Koordinator Area / Function Head'}</span>
-                        </div>
-                      </div>
+              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px] text-slate-600 font-medium">
+                <div>
+                  <span className="text-[9px] uppercase text-slate-400 block font-bold">Reviewer</span>
+                  <span>{user?.username || 'You'}</span>
+                </div>
+                <div>
+                  <span className="text-[9px] uppercase text-slate-400 block font-bold">Role</span>
+                  <span>{user?.role ? getReviewerRole(user?.role) : 'Koordinator Area / Function Head'}</span>
+                </div>
+              </div>
 
-                      {/* Penilaian Evaluasi Operasional OL */}
-                      <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="block text-[11px] font-bold text-amber-900 uppercase tracking-wide">
-                            Penilaian Evaluasi OL (1 - 5 Bintang) *
-                          </label>
-                          <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                            {reviewRating === 1 && '⭐1 - Sangat Buruk (-20% Health)'}
-                            {reviewRating === 2 && '⭐2 - Buruk (-20% Health)'}
-                            {reviewRating === 3 && '⭐3 - Cukup (-10% Health)'}
-                            {reviewRating === 4 && '⭐4 - Baik (+5% Health)'}
-                            {reviewRating === 5 && '⭐5 - Sangat Baik (+10% Health)'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 pt-1">
-                          {[1, 2, 3, 4, 5].map(star => (
-                            <button
-                              key={star}
-                              type="button"
-                              onClick={() => setReviewRating(star)}
-                              className={`p-1.5 rounded-lg text-lg transition-transform hover:scale-110 cursor-pointer ${
-                                star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
-                              }`}
-                              title={`Rating ${star} Star`}
-                            >
-                              ★
-                            </button>
-                          ))}
-                          <span className="text-xs font-black text-slate-700 ml-2">
-                            {reviewRating} / 5
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-amber-800/80 font-medium">
-                          Penilaian ini diberikan oleh Reviewer (Function Head / Koordinator Area) untuk performa OL dan langsung berdampak ke Health Score tiket.
-                        </p>
-                      </div>
-                    </>
-                  );
-                }
-                return null;
-              })()}
+              {/* Penilaian Evaluasi Operasional OL - Only when Approve */}
+              {approvalDecision === 'Approve' && (
+                <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-bold text-amber-900 uppercase tracking-wide">
+                      Penilaian Evaluasi OL (1 - 5 Bintang) *
+                    </label>
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                      {reviewRating === 1 && '⭐1 - Sangat Buruk'}
+                      {reviewRating === 2 && '⭐2 - Buruk'}
+                      {reviewRating === 3 && '⭐3 - Cukup'}
+                      {reviewRating === 4 && '⭐4 - Baik'}
+                      {reviewRating === 5 && '⭐5 - Sangat Baik'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 pt-1">
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setReviewRating(star)}
+                        className={`p-1.5 rounded-lg text-lg transition-transform hover:scale-110 cursor-pointer ${
+                          star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                        }`}
+                        title={`Rating ${star} Star`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                    <span className="text-xs font-black text-slate-700 ml-2">
+                      {reviewRating} / 5
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-semibold">
-                  {(() => {
-                    const norm = ticket.status ? ticket.status.toUpperCase() : '';
-                    if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
-                      return 'Review Notes / Catatan Tinjauan';
-                    }
-                    return 'Catatan / Alasan Penolakan';
-                  })()}
+                  {approvalDecision === 'Approve' ? 'Review Notes (Opsional)' : 'Alasan Penolakan / Pengembalian *'}
                 </label>
                 <textarea
-                  required={(() => {
-                    const norm = ticket.status ? ticket.status.toUpperCase() : '';
-                    if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
-                      return true;
-                    }
-                    return approvalDecision === 'Reject';
-                  })()}
-                  rows={4}
+                  required={approvalDecision === 'Return' || approvalDecision === 'Reject'}
+                  rows={3}
                   value={approvalComment}
                   onChange={e => setApprovalComment(e.target.value)}
-                  placeholder="Enter detailed notes here..."
+                  placeholder={
+                    approvalDecision === 'Approve'
+                      ? 'Catatan penutupan (opsional)...'
+                      : 'Masukkan alasan penolakan/pengembalian (wajib)...'
+                  }
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-500 transition-colors resize-none placeholder:text-slate-400 font-semibold text-slate-800"
                 />
               </div>
@@ -1594,9 +1553,17 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-3.5 py-2 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs"
+                className={`px-4 py-2 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs ${
+                  approvalDecision === 'Approve'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
               >
-                {submitting ? 'Processing...' : 'Submit Review'}
+                {submitting
+                  ? 'Processing...'
+                  : approvalDecision === 'Approve'
+                  ? 'Confirm Approve & Close'
+                  : 'Confirm Reject & Return'}
               </button>
             </div>
           </form>

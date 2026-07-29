@@ -1800,7 +1800,7 @@ app.post('/api/voc/:vocNumber/complete', requireAuth, async (req, res) => {
 // Review VOC workflow endpoint
 app.post('/api/voc/:vocNumber/review', requireAuth, async (req, res) => {
   const { vocNumber } = req.params;
-  const { review_notes, reviewNotes, rating } = req.body;
+  const { review_notes, reviewNotes, rating, decision, comment } = req.body;
   const username = (req as any).user.username;
 
   try {
@@ -1810,29 +1810,13 @@ app.post('/api/voc/:vocNumber/review', requireAuth, async (req, res) => {
       return;
     }
 
-    const notes = review_notes || reviewNotes || '';
+    const dec = (decision === 'Reject' || decision === 'Return') ? 'Return' : 'Approve';
+    const notes = comment || review_notes || reviewNotes || '';
     const numRating = rating ? parseInt(String(rating), 10) : undefined;
 
-    const updateData: any = {
-      status: 'DONE',
-      review_date: new Date().toISOString(),
-      review_notes: notes,
-      reviewer: username,
-      updated_at: new Date().toISOString()
-    };
-
-    if (numRating && !isNaN(numRating) && numRating >= 1 && numRating <= 5) {
-      updateData.rating = numRating;
-      updateData.reviewer_rating = numRating;
-    }
-
-    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updateData);
-
-    await PrismaService.addTimelineRecord(vocNumber, username, 'Review Completed', `VOC review completed with Rating ${numRating || existing.rating || 'N/A'}/5. Status set to Done. Review notes: "${notes || 'None'}"`);
-    await PrismaService.logEvent(username, 'REVIEW_COMPLETE', 'VOC_MODULE', `Reviewed and completed VOC ${vocNumber}`);
-
+    await PrismaService.processApproval(username, vocNumber, dec, notes, numRating);
     const fullTicket = (await VocService.getProcessedTicketsWithDetails({ where: { voc_number: vocNumber } }))[0];
-    res.json({ success: true, message: `Review submitted. VOC ${vocNumber} is now marked as Done.`, data: fullTicket });
+    res.json({ success: true, message: `Review decision '${dec}' processed successfully.`, data: fullTicket });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
   }

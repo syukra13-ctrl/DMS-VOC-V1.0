@@ -57,6 +57,7 @@ export default function VOCRegistry({
 
   // Review Modal state
   const [reviewingTicket, setReviewingTicket] = useState<VOCTicket | null>(null);
+  const [reviewDecision, setReviewDecision] = useState<'Approve' | 'Return'>('Approve');
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewRating, setReviewRating] = useState<number>(5);
 
@@ -71,21 +72,36 @@ export default function VOCRegistry({
     e.preventDefault();
     if (!reviewingTicket) return;
 
+    if (reviewDecision === 'Return' && !reviewNotes.trim()) {
+      onShowToast('Alasan penolakan / pengembalian wajib diisi', 'error');
+      return;
+    }
+
     try {
       const res = await fetch(`/api/voc/${reviewingTicket.voc_number}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ review_notes: reviewNotes, rating: reviewRating })
+        body: JSON.stringify({
+          decision: reviewDecision,
+          comment: reviewNotes,
+          review_notes: reviewNotes,
+          rating: reviewDecision === 'Approve' ? reviewRating : undefined
+        })
       });
       if (res.ok) {
         const json = await res.json();
-        const updatedTicket = json.data;
+        const updatedTicket = json.data || json;
         if (onUpdateTicket) onUpdateTicket(updatedTicket);
         await fetchTickets();
-        onShowToast(`VOC ${reviewingTicket.voc_number} reviewed. Status is now Done.`, 'success');
+        if (reviewDecision === 'Approve') {
+          onShowToast(`VOC ${reviewingTicket.voc_number} reviewed & approved. Status set to Done.`, 'success');
+        } else {
+          onShowToast(`VOC ${reviewingTicket.voc_number} rejected & returned to On Progress.`, 'success');
+        }
         setReviewingTicket(null);
         setReviewNotes('');
         setReviewRating(5);
+        setReviewDecision('Approve');
       } else {
         const err = await res.json().catch(() => ({}));
         onShowToast(err.message || 'Failed to submit review', 'error');
@@ -94,12 +110,6 @@ export default function VOCRegistry({
       onShowToast('Connection error', 'error');
     }
   };
-
-  // Approval Modal state
-  const [approvalTicket, setApprovalTicket] = useState<VOCTicket | null>(null);
-  const [approvalDecision, setApprovalDecision] = useState<'Approve' | 'Return' | 'Reject'>('Approve');
-  const [approvalComment, setApprovalComment] = useState('');
-  const [approvalRating, setApprovalRating] = useState<number>(5);
 
   // Total pages calculation
   const totalRecords = filteredTickets.length;
@@ -123,43 +133,6 @@ export default function VOCRegistry({
       setCurrentPage(parsed);
     }
     setJumpPageInput('');
-  };
-
-  // Submit Approval decision inline
-  const handleApprovalSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!approvalTicket) return;
-
-    try {
-      const res = await fetch(`/api/voc/${approvalTicket.voc_number}/approve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          decision: approvalDecision,
-          comment: approvalComment,
-          rating: approvalRating
-        })
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        const updatedTicket = json.success ? json.data : json;
-        if (onUpdateTicket) {
-          onUpdateTicket(updatedTicket);
-        } else {
-          await fetchTickets();
-        }
-        onShowToast(`Section Head ${approvalDecision === 'Approve' ? 'Approval' : approvalDecision === 'Return' ? 'Return' : 'Rejection'} successfully recorded!`, 'success');
-        setApprovalTicket(null);
-        setApprovalComment('');
-        setApprovalRating(5);
-      } else {
-        const errJson = await res.json().catch(() => ({}));
-        onShowToast(errJson.message || 'Failed to record approval decision', 'error');
-      }
-    } catch (err) {
-      onShowToast('Connection error', 'error');
-    }
   };
 
   // Delete VOC Row
@@ -1234,16 +1207,6 @@ export default function VOCRegistry({
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                           {normalizedStatus === 'OPEN' || normalizedStatus === 'NEW' ? (
                             <>
-                              {canStartInvestigation && (
-                                <button
-                                  onClick={() => onNavigate('wizard', t.voc_number)}
-                                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg transition-all border border-amber-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                  title="Start Investigation"
-                                >
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                  Start Investigation
-                                </button>
-                              )}
                               <button
                                 onClick={() => onNavigate('detail', t.voc_number)}
                                 className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
@@ -1261,14 +1224,6 @@ export default function VOCRegistry({
                             </>
                           ) : normalizedStatus === 'ON PROGRESS' || normalizedStatus === 'ON_PROGRESS' || normalizedStatus === 'UNDER INVESTIGATION' || normalizedStatus === 'ACTION IN PROGRESS' || normalizedStatus === 'RETURNED' ? (
                             <>
-                              <button
-                                onClick={() => onNavigate('wizard', t.voc_number)}
-                                className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition-all border border-blue-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                title="Complete VOC"
-                              >
-                                <CheckCircle className="w-3.5 h-3.5" />
-                                Complete VOC
-                              </button>
                               <button
                                 onClick={() => onNavigate('detail', t.voc_number)}
                                 className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
@@ -1442,115 +1397,7 @@ export default function VOCRegistry({
         </div>
       </div>
 
-      {/* 6. Inline Section Head Approval Modal Dialog Drawer */}
-      {approvalTicket && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <form
-            onSubmit={handleApprovalSubmit}
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150"
-          >
-            <div className="flex justify-between items-start border-b border-slate-100 pb-2.5">
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 block uppercase">Function Head Workflow Review</span>
-                <h3 className="text-base font-bold text-slate-800">Review VOC {approvalTicket.voc_number}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setApprovalTicket(null)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3.5">
-              {/* Ticket mini summary */}
-              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/50 text-xs space-y-1.5 text-slate-600">
-                <p><span className="font-bold text-slate-800">Customer:</span> {approvalTicket.customer}</p>
-                <p><span className="font-bold text-slate-800">Driver:</span> {approvalTicket.driver_name}</p>
-                <p><span className="font-bold text-slate-800">Corrective Action:</span> {approvalTicket.corrective_action || 'Pending'}</p>
-              </div>
-
-              <div className="space-y-1.5 flex items-center justify-between">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Aksi Keputusan</label>
-                <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                  approvalDecision === 'Approve' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
-                }`}>
-                  {approvalDecision === 'Approve' ? '🟢 Approve' : '🔴 Reject / Return'}
-                </span>
-              </div>
-
-              {/* Star Rating Selection for Approval */}
-              {approvalDecision === 'Approve' && (
-                <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider">
-                      Penilaian Performa OL (1 - 5 Bintang) *
-                    </label>
-                    <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                      {approvalRating === 1 && '⭐1 - Sangat Buruk'}
-                      {approvalRating === 2 && '⭐2 - Buruk'}
-                      {approvalRating === 3 && '⭐3 - Cukup'}
-                      {approvalRating === 4 && '⭐4 - Baik'}
-                      {approvalRating === 5 && '⭐5 - Sangat Baik'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 pt-0.5">
-                    {[1, 2, 3, 4, 5].map(star => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => setApprovalRating(star)}
-                        className={`p-1 rounded-md text-base transition-transform hover:scale-110 cursor-pointer ${
-                          star <= approvalRating ? 'text-amber-500 font-bold' : 'text-slate-300'
-                        }`}
-                        title={`Rating ${star} Star`}
-                      >
-                        ★
-                      </button>
-                    ))}
-                    <span className="text-xs font-black text-slate-700 ml-2">
-                      {approvalRating} / 5
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-semibold">Catatan / Alasan Penolakan</label>
-                <textarea
-                  required={approvalDecision === 'Reject'}
-                  rows={3}
-                  value={approvalComment}
-                  onChange={e => setApprovalComment(e.target.value)}
-                  placeholder={approvalDecision === 'Approve' ? 'Catatan penutupan (opsional)...' : 'Masukkan alasan penolakan/pengembalian (wajib)...'}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-500 transition-colors resize-none placeholder:text-slate-400 font-semibold"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setApprovalTicket(null)}
-                className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold border border-slate-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className={`px-3.5 py-2 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs ${
-                  approvalDecision === 'Approve' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
-                }`}
-              >
-                {approvalDecision === 'Approve' ? 'Confirm Approve & Close' : 'Confirm Reject & Return'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* 6b. V3 Review VOC Modal Dialog */}
+      {/* 6. Unified Operational Review Modal Dialog */}
       {reviewingTicket && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
           <form
@@ -1565,13 +1412,42 @@ export default function VOCRegistry({
               <button
                 type="button"
                 onClick={() => setReviewingTicket(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3.5 text-xs">
+              {/* Decision Toggle */}
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Aksi Keputusan *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReviewDecision('Approve')}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      reviewDecision === 'Approve'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-100'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    🟢 Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReviewDecision('Return')}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      reviewDecision === 'Return'
+                        ? 'bg-rose-50 text-rose-700 border-rose-300 ring-2 ring-rose-100'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    🔴 Reject / Return
+                  </button>
+                </div>
+              </div>
+
               {/* Auto fields shown to user */}
               <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/50 text-slate-600">
                 <div>
@@ -1582,11 +1458,11 @@ export default function VOCRegistry({
                   <span className="text-[9px] font-bold text-slate-400 block uppercase">Role</span>
                   <span className="font-semibold text-slate-800">{user.role}</span>
                 </div>
-                <div className="mt-1.5">
+                <div className="mt-1">
                   <span className="text-[9px] font-bold text-slate-400 block uppercase">Review Date</span>
                   <span className="font-semibold text-slate-800">{formatDateWIB(new Date())}</span>
                 </div>
-                <div className="mt-1.5">
+                <div className="mt-1">
                   <span className="text-[9px] font-bold text-slate-400 block uppercase">Review Time</span>
                   <span className="font-semibold text-slate-800">{formatDateTimeWIB(new Date()).split(' ')[1] || ''}</span>
                 </div>
@@ -1599,48 +1475,57 @@ export default function VOCRegistry({
                 <p><span className="font-bold text-slate-800">Corrective Action:</span> {reviewingTicket.corrective_action || 'N/A'}</p>
               </div>
 
-              {/* Star Rating Selection for Review */}
-              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider">
-                    Penilaian Evaluasi Performa OL (1 - 5 Bintang) *
-                  </label>
-                  <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                    {reviewRating === 1 && '⭐1 - Sangat Buruk'}
-                    {reviewRating === 2 && '⭐2 - Buruk'}
-                    {reviewRating === 3 && '⭐3 - Cukup'}
-                    {reviewRating === 4 && '⭐4 - Baik'}
-                    {reviewRating === 5 && '⭐5 - Sangat Baik'}
-                  </span>
+              {/* Star Rating Selection ONLY shown if Approve */}
+              {reviewDecision === 'Approve' && (
+                <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider">
+                      Penilaian Evaluasi Performa OL (1 - 5 Bintang) *
+                    </label>
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                      {reviewRating === 1 && '⭐1 - Sangat Buruk'}
+                      {reviewRating === 2 && '⭐2 - Buruk'}
+                      {reviewRating === 3 && '⭐3 - Cukup'}
+                      {reviewRating === 4 && '⭐4 - Baik'}
+                      {reviewRating === 5 && '⭐5 - Sangat Baik'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 pt-0.5">
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setReviewRating(star)}
+                        className={`p-1 rounded-md text-base transition-transform hover:scale-110 cursor-pointer ${
+                          star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                        }`}
+                        title={`Rating ${star} Star`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                    <span className="text-xs font-black text-slate-700 ml-2">
+                      {reviewRating} / 5
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 pt-0.5">
-                  {[1, 2, 3, 4, 5].map(star => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setReviewRating(star)}
-                      className={`p-1 rounded-md text-base transition-transform hover:scale-110 cursor-pointer ${
-                        star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
-                      }`}
-                      title={`Rating ${star} Star`}
-                    >
-                      ★
-                    </button>
-                  ))}
-                  <span className="text-xs font-black text-slate-700 ml-2">
-                    {reviewRating} / 5
-                  </span>
-                </div>
-              </div>
+              )}
 
+              {/* Textarea for Notes / Rejection Reason */}
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Review Notes</label>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-semibold">
+                  {reviewDecision === 'Approve' ? 'Review Notes (Opsional)' : 'Alasan Penolakan / Pengembalian *'}
+                </label>
                 <textarea
-                  required
-                  rows={4}
+                  required={reviewDecision === 'Return'}
+                  rows={3}
                   value={reviewNotes}
                   onChange={e => setReviewNotes(e.target.value)}
-                  placeholder="Enter detailed review notes and closing remarks here..."
+                  placeholder={
+                    reviewDecision === 'Approve'
+                      ? 'Catatan penutupan (opsional)...'
+                      : 'Masukkan alasan penolakan/pengembalian (wajib)...'
+                  }
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-500 transition-colors resize-none placeholder:text-slate-400 font-medium"
                 />
               </div>
@@ -1656,9 +1541,13 @@ export default function VOCRegistry({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs"
+                className={`px-4 py-2 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs ${
+                  reviewDecision === 'Approve'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
               >
-                Submit Review (Mark Done)
+                {reviewDecision === 'Approve' ? 'Confirm Approve & Close' : 'Confirm Reject & Return'}
               </button>
             </div>
           </form>
