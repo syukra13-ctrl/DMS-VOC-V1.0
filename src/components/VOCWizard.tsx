@@ -171,7 +171,12 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         if (usersJson) {
           const allUsers = usersJson.success ? usersJson.data : usersJson;
           if (Array.isArray(allUsers)) {
-            setCoordinators(allUsers.filter((u: any) => u.role === 'Koordinator Area' || u.role === 'Driver Coordinator' || u.role === 'Administrator'));
+            const reviewerRoles = [
+              'Koordinator Area', 'Driver Coordinator', 'Function Head',
+              'Head Of Business Operation', 'Operation Support', 'System Support', 'Driver Section Head',
+              'Administrator'
+            ];
+            setCoordinators(allUsers.filter((u: any) => reviewerRoles.includes(u.role)));
             setOperationLeads(allUsers.filter((u: any) => u.role === 'Operation Lead'));
           }
         }

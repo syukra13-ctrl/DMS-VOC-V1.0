@@ -84,7 +84,16 @@ export function getDefaultPermissionsForRole(role?: string): string[] {
   if (role === 'Administrator') {
     return [...ALL_PERMISSIONS];
   }
-  if (role === 'Function Head' || role === 'Koordinator Area' || role === 'Driver Coordinator') {
+  const reviewerRoles = [
+    'Function Head',
+    'Koordinator Area',
+    'Driver Coordinator',
+    'Operation Support',
+    'Head Of Business Operation',
+    'System Support',
+    'Driver Section Head'
+  ];
+  if (role && reviewerRoles.includes(role)) {
     return [
       'view_dashboard',
       'view_voc_registry',

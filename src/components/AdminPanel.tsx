@@ -1,11 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import {
   Users, Key, Shield, ShieldCheck, Trash2, Edit, Plus, X, Search, Clock,
-  Terminal, ShieldAlert, Check, RefreshCw, FileSpreadsheet, Lock, RotateCcw
+  Terminal, ShieldAlert, Check, RefreshCw, FileSpreadsheet, Lock, RotateCcw,
+  Download, Upload, AlertCircle, CheckCircle2, HelpCircle, Info
 } from 'lucide-react';
+import ExcelJS from 'exceljs';
 import { User, AuditLog, LoginLog } from '../types.js';
 import { SkeletonLoader } from './SkeletonLoader.js';
 import { RBAC_CATEGORIES, getDefaultPermissionsForRole, hasPermission } from '../utils/rbac.js';
+
+interface ParsedUserRow {
+  rowNumber: number;
+  employee_id: string;
+  username: string;
+  full_name: string;
+  password: string;
+  role: string;
+  branch: string;
+  area: string;
+  department: string;
+  status: string;
+  isValid: boolean;
+  errors: string[];
+}
+
+const VALID_ROLES = [
+  'Administrator',
+  'Function Head',
+  'Koordinator Area',
+  'Operation Lead',
+  'Operation Support',
+  'Head Of Business Operation',
+  'System Support',
+  'Driver Section Head'
+];
 
 interface AdminPanelProps {
   user: User;
@@ -20,6 +48,11 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchVal, setSearchVal] = useState('');
+
+  // Import modal states
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [parsedImportRows, setParsedImportRows] = useState<ParsedUserRow[]>([]);
+  const [isImporting, setIsImporting] = useState(false);
 
   const canManageRBAC = hasPermission(user, 'manage_rbac') || hasPermission(user, 'manage_operators');
 
@@ -212,6 +245,356 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
     onShowToast(`Hak akses dikembalikan ke preset default role: ${userFormData.role}`, 'success');
   };
 
+  // Export Master User to Excel
+  const handleExportUsers = async () => {
+    if (usersList.length === 0) {
+      onShowToast('Tidak ada data operator untuk diekspor', 'error');
+      return;
+    }
+
+    try {
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Master User');
+      worksheet.views = [{ showGridLines: true }];
+
+      worksheet.columns = [
+        { header: 'Employee ID', key: 'employee_id', width: 18 },
+        { header: 'Username', key: 'username', width: 22 },
+        { header: 'Nama Lengkap', key: 'full_name', width: 30 },
+        { header: 'Role / Peran', key: 'role', width: 30 },
+        { header: 'Cabang', key: 'branch', width: 18 },
+        { header: 'Area', key: 'area', width: 16 },
+        { header: 'Departemen', key: 'department', width: 24 },
+        { header: 'Status Account', key: 'status', width: 16 }
+      ];
+
+      usersList.forEach(u => {
+        worksheet.addRow({
+          employee_id: u.employee_id || '',
+          username: u.username || '',
+          full_name: u.full_name || u.username || '',
+          role: u.role || '',
+          branch: u.branch || '',
+          area: u.area || '',
+          department: u.department || '',
+          status: u.status || 'ACTIVE'
+        });
+      });
+
+      // Style Header Row
+      const headerRow = worksheet.getRow(1);
+      headerRow.height = 26;
+      worksheet.columns.forEach((col, idx) => {
+        const cell = headerRow.getCell(idx + 1);
+        cell.font = { bold: true, color: { argb: 'FFFFFF' }, name: 'Inter', size: 10 };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: '1E293B' } // Dark Slate
+        };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'CBD5E1' } },
+          left: { style: 'thin', color: { argb: 'CBD5E1' } },
+          bottom: { style: 'medium', color: { argb: '0F172A' } },
+          right: { style: 'thin', color: { argb: 'CBD5E1' } }
+        };
+      });
+
+      // Style Data Rows
+      worksheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return;
+        row.height = 20;
+        row.eachCell((cell) => {
+          cell.font = { name: 'Inter', size: 9 };
+          cell.alignment = { vertical: 'middle' };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'E2E8F0' } },
+            left: { style: 'thin', color: { argb: 'E2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'E2E8F0' } },
+            right: { style: 'thin', color: { argb: 'E2E8F0' } }
+          };
+        });
+      });
+
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const now = new Date();
+      const timestamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Master_User_${timestamp}.xlsx`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+
+      onShowToast('Data Master User berhasil diekspor ke Excel', 'success');
+    } catch (err: any) {
+      console.error(err);
+      onShowToast('Gagal mengekspor data user', 'error');
+    }
+  };
+
+  // Download Template Excel for Import
+  const handleDownloadTemplate = async () => {
+    try {
+      const workbook = new ExcelJS.Workbook();
+      
+      // Sheet 1: Template Master User
+      const sheet1 = workbook.addWorksheet('Template Master User');
+      sheet1.views = [{ showGridLines: true }];
+
+      sheet1.columns = [
+        { header: 'Employee ID (opsional)', key: 'employee_id', width: 22 },
+        { header: 'Username *', key: 'username', width: 20 },
+        { header: 'Nama Lengkap *', key: 'full_name', width: 28 },
+        { header: 'Password Sementara *', key: 'password', width: 22 },
+        { header: 'Role *', key: 'role', width: 28 },
+        { header: 'Cabang *', key: 'branch', width: 18 },
+        { header: 'Area *', key: 'area', width: 16 },
+        { header: 'Departemen *', key: 'department', width: 22 },
+        { header: 'Status *', key: 'status', width: 16 }
+      ];
+
+      // Add example row 2
+      sheet1.addRow({
+        employee_id: 'EMP-001',
+        username: 'budi_santoso',
+        full_name: 'Budi Santoso',
+        password: 'Password123!',
+        role: 'Operation Lead',
+        branch: 'Jakarta',
+        area: 'Central',
+        department: 'Customer Care',
+        status: 'ACTIVE'
+      });
+
+      // Style Header Row
+      const headerRow = sheet1.getRow(1);
+      headerRow.height = 28;
+      sheet1.columns.forEach((col, idx) => {
+        const cell = headerRow.getCell(idx + 1);
+        cell.font = { bold: true, color: { argb: 'FFFFFF' }, name: 'Inter', size: 10 };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: '2563EB' } // Primary Blue
+        };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: '93C5FD' } },
+          left: { style: 'thin', color: { argb: '93C5FD' } },
+          bottom: { style: 'medium', color: { argb: '1E40AF' } },
+          right: { style: 'thin', color: { argb: '93C5FD' } }
+        };
+      });
+
+      // Sheet 2: Petunjuk & Referensi
+      const sheet2 = workbook.addWorksheet('Petunjuk');
+      sheet2.views = [{ showGridLines: true }];
+
+      sheet2.columns = [
+        { header: 'Nama Kolom', key: 'col_name', width: 24 },
+        { header: 'Status Wajib', key: 'col_req', width: 16 },
+        { header: 'Aturan & Daftar Nilai Valid', key: 'col_desc', width: 65 }
+      ];
+
+      sheet2.addRow({ col_name: 'Employee ID', col_req: 'Opsional', col_desc: 'ID Pegawai. Jika dikosongkan, sistem akan meng-generate ID otomatis.' });
+      sheet2.addRow({ col_name: 'Username', col_req: 'Wajib (*)', col_desc: 'ID login unik tanpa spasi. Harus unik di database.' });
+      sheet2.addRow({ col_name: 'Nama Lengkap', col_req: 'Wajib (*)', col_desc: 'Nama lengkap operator.' });
+      sheet2.addRow({ col_name: 'Password Sementara', col_req: 'Wajib (*)', col_desc: 'Minimal 8 karakter. Otomatis di-encrypt (bcrypt hash).' });
+      sheet2.addRow({ col_name: 'Role', col_req: 'Wajib (*)', col_desc: 'Pilihan valid: Administrator, Function Head, Koordinator Area, Operation Lead, Operation Support, Head Of Business Operation, System Support, Driver Section Head' });
+      sheet2.addRow({ col_name: 'Cabang', col_req: 'Wajib (*)', col_desc: 'Nama cabang operasional (contoh: Jakarta, Bandung, Surabaya).' });
+      sheet2.addRow({ col_name: 'Area', col_req: 'Wajib (*)', col_desc: 'Area operasional (contoh: Central, Timur, Barat, Utara).' });
+      sheet2.addRow({ col_name: 'Departemen', col_req: 'Wajib (*)', col_desc: 'Nama departemen (contoh: Customer Care, Operations).' });
+      sheet2.addRow({ col_name: 'Status', col_req: 'Wajib (*)', col_desc: 'Status akun operator. Pilihan valid: ACTIVE atau INACTIVE (default: ACTIVE).' });
+
+      const sheet2HeaderRow = sheet2.getRow(1);
+      sheet2HeaderRow.height = 26;
+      sheet2.columns.forEach((col, idx) => {
+        const cell = sheet2HeaderRow.getCell(idx + 1);
+        cell.font = { bold: true, color: { argb: 'FFFFFF' }, name: 'Inter', size: 10 };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: '475569' }
+        };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Template_Import_Master_User.xlsx';
+      a.click();
+      window.URL.revokeObjectURL(url);
+
+      onShowToast('Template Import Master User berhasil diunduh', 'success');
+    } catch (err: any) {
+      console.error(err);
+      onShowToast('Gagal mengunduh template import', 'error');
+    }
+  };
+
+  // Parse Excel file for Import Preview
+  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(arrayBuffer);
+
+      const worksheet = workbook.worksheets[0];
+      if (!worksheet) {
+        onShowToast('Sheet tidak ditemukan dalam file Excel', 'error');
+        return;
+      }
+
+      const existingUsernames = new Set(usersList.map(u => String(u.username || '').toLowerCase().trim()));
+      const seenUsernamesInFile = new Set<string>();
+      const rows: ParsedUserRow[] = [];
+
+      worksheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return; // Skip header
+
+        const getValue = (colIdx: number): string => {
+          const cell = row.getCell(colIdx);
+          if (cell.value && typeof cell.value === 'object' && 'text' in cell.value) {
+            return String((cell.value as any).text || '').trim();
+          }
+          return cell.value !== undefined && cell.value !== null ? String(cell.value).trim() : '';
+        };
+
+        const employee_id = getValue(1);
+        const username = getValue(2);
+        const full_name = getValue(3);
+        const password = getValue(4);
+        const role = getValue(5);
+        const branch = getValue(6) || 'Jakarta';
+        const area = getValue(7) || 'Central';
+        const department = getValue(8) || 'Operations';
+        const rawStatus = getValue(9) || 'ACTIVE';
+        const status = rawStatus.toUpperCase();
+
+        // Skip empty rows
+        if (!username && !full_name && !password && !role) return;
+
+        const errors: string[] = [];
+
+        // Validation logic
+        if (!username) {
+          errors.push('Username wajib diisi');
+        } else {
+          const lowerU = username.toLowerCase();
+          if (existingUsernames.has(lowerU)) {
+            errors.push(`Username "${username}" sudah terdaftar di database`);
+          }
+          if (seenUsernamesInFile.has(lowerU)) {
+            errors.push(`Username "${username}" duplikat dalam file Excel ini`);
+          }
+          seenUsernamesInFile.add(lowerU);
+        }
+
+        if (!full_name) {
+          errors.push('Nama Lengkap wajib diisi');
+        }
+
+        if (!password) {
+          errors.push('Password Sementara wajib diisi');
+        } else if (password.length < 8) {
+          errors.push('Password minimal 8 karakter');
+        }
+
+        if (!role) {
+          errors.push('Role wajib diisi');
+        } else if (!VALID_ROLES.includes(role)) {
+          errors.push(`Role "${role}" tidak valid`);
+        }
+
+        if (status && !['ACTIVE', 'INACTIVE'].includes(status)) {
+          errors.push(`Status "${status}" tidak valid (gunakan ACTIVE/INACTIVE)`);
+        }
+
+        rows.push({
+          rowNumber,
+          employee_id,
+          username,
+          full_name,
+          password,
+          role,
+          branch,
+          area,
+          department,
+          status: status || 'ACTIVE',
+          isValid: errors.length === 0,
+          errors
+        });
+      });
+
+      if (rows.length === 0) {
+        onShowToast('Tidak ada data baris yang ditemukan dalam file Excel', 'error');
+        return;
+      }
+
+      setParsedImportRows(rows);
+      setIsImportModalOpen(true);
+    } catch (err: any) {
+      console.error(err);
+      onShowToast('Gagal membaca file Excel. Pastikan format file .xlsx valid', 'error');
+    }
+  };
+
+  // Submit valid rows to backend bulk-import endpoint
+  const handleConfirmBulkImport = async () => {
+    const validRows = parsedImportRows.filter(r => r.isValid);
+    if (validRows.length === 0) {
+      onShowToast('Tidak ada baris valid untuk diimpor', 'error');
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const res = await fetch('/api/admin/users/bulk-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          users: validRows.map(r => ({
+            employee_id: r.employee_id,
+            username: r.username,
+            full_name: r.full_name,
+            password: r.password,
+            role: r.role,
+            branch: r.branch,
+            area: r.area,
+            department: r.department,
+            status: r.status
+          }))
+        })
+      });
+
+      const json = await res.json();
+      if (res.ok && json.success) {
+        onShowToast(`Berhasil mengimpor ${json.data?.created_count || validRows.length} user baru!`, 'success');
+        setIsImportModalOpen(false);
+        setParsedImportRows([]);
+        fetchUsers();
+      } else {
+        onShowToast(json.message || 'Gagal melakukan import user', 'error');
+      }
+    } catch (err: any) {
+      console.error(err);
+      onShowToast('Kesalahan koneksi saat mengimpor data user', 'error');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   // Filter logs or users based on query
   const getFilteredData = () => {
     const q = (searchQuery || '').toLowerCase();
@@ -299,29 +682,65 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
         </div>
 
         {activeTab === 'users' && canManageRBAC && (
-          <button
-            onClick={() => {
-              setEditingUsername(null);
-              const defaultPerms = getDefaultPermissionsForRole('Operation Lead');
-              setUserFormData({
-                employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
-                username: '',
-                full_name: '',
-                password: '',
-                role: 'Operation Lead',
-                branch: 'Jakarta',
-                area: 'Central',
-                department: 'Customer Care',
-                status: 'ACTIVE',
-                permissions: defaultPerms
-              });
-              setIsUserModalOpen(true);
-            }}
-            className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs w-full sm:w-auto justify-center"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Operator Baru
-          </button>
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+            {/* Export Excel */}
+            <button
+              onClick={handleExportUsers}
+              title="Export data Master User ke file Excel"
+              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              <span>Export Excel</span>
+            </button>
+
+            {/* Import Excel */}
+            <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs">
+              <Upload className="w-4 h-4 text-slate-600" />
+              <span>Import Excel</span>
+              <input
+                type="file"
+                accept=".xlsx, .xls"
+                onChange={handleFileImport}
+                className="hidden"
+                value=""
+              />
+            </label>
+
+            {/* Download Template */}
+            <button
+              onClick={handleDownloadTemplate}
+              title="Download template Excel untuk Import User"
+              className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            >
+              <Download className="w-4 h-4 text-amber-600" />
+              <span>Template Import</span>
+            </button>
+
+            {/* Tambah Operator Baru */}
+            <button
+              onClick={() => {
+                setEditingUsername(null);
+                const defaultPerms = getDefaultPermissionsForRole('Operation Lead');
+                setUserFormData({
+                  employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
+                  username: '',
+                  full_name: '',
+                  password: '',
+                  role: 'Operation Lead',
+                  branch: 'Jakarta',
+                  area: 'Central',
+                  department: 'Customer Care',
+                  status: 'ACTIVE',
+                  permissions: defaultPerms
+                });
+                setIsUserModalOpen(true);
+              }}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs justify-center cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Operator Baru</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -562,6 +981,10 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
                 >
                   <option value="Administrator">Administrator (Akses Penuh Root)</option>
                   <option value="Function Head">Function Head (Peninjau / Penyetuju)</option>
+                  <option value="Operation Support">Operation Support (Peninjau / Penyetuju)</option>
+                  <option value="Head Of Business Operation">Head Of Business Operation (Peninjau / Penyetuju)</option>
+                  <option value="System Support">System Support (Peninjau / Penyetuju)</option>
+                  <option value="Driver Section Head">Driver Section Head (Peninjau / Penyetuju)</option>
                   <option value="Koordinator Area">Koordinator Area (Pelaksana CAP)</option>
                   <option value="Driver Coordinator">Driver Coordinator (Koordinator Pengemudi)</option>
                   <option value="Operation Lead">Operation Lead (Pembuat / Operational Lead)</option>
@@ -798,6 +1221,172 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
               >
                 {isDeletingUser ? 'Menghapus...' : 'Ya, Hapus Akun'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Import Preview Modal */}
+      {isImportModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-blue-100 text-blue-600 rounded-xl">
+                  <FileSpreadsheet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-800 text-base">Preview Import Data Master User</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Tinjau data operator sebelum disimpan ke database sistem.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-medium rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Download Template</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsImportModalOpen(false);
+                    setParsedImportRows([]);
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Stats Summary Bar */}
+            <div className="px-5 py-3 bg-slate-100/70 border-b border-slate-200/60 flex flex-wrap items-center justify-between text-xs gap-3">
+              <div className="flex items-center gap-4">
+                <span className="font-semibold text-slate-700">
+                  Total Baris: <strong className="text-slate-900">{parsedImportRows.length}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-100/80 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  {parsedImportRows.filter(r => r.isValid).length} Baris Valid
+                </span>
+                {parsedImportRows.filter(r => !r.isValid).length > 0 && (
+                  <span className="inline-flex items-center gap-1 font-semibold text-rose-700 bg-rose-100/80 px-2.5 py-0.5 rounded-full border border-rose-200">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                    {parsedImportRows.filter(r => !r.isValid).length} Baris Error (Akan Dilewati)
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 italic">
+                * Password sementara akan di-hash secara aman menggunakan bcrypt.
+              </p>
+            </div>
+
+            {/* Table Content */}
+            <div className="flex-1 overflow-auto p-5">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider sticky top-0">
+                    <th className="p-3 w-10 text-center">#</th>
+                    <th className="p-3">Employee ID</th>
+                    <th className="p-3">Username</th>
+                    <th className="p-3">Nama Lengkap</th>
+                    <th className="p-3">Role</th>
+                    <th className="p-3">Cabang / Area / Dept</th>
+                    <th className="p-3 text-center">Status</th>
+                    <th className="p-3 min-w-[200px]">Status Validasi & Catatan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {parsedImportRows.map((row) => (
+                    <tr
+                      key={row.rowNumber}
+                      className={row.isValid ? 'bg-emerald-50/30 hover:bg-emerald-50/60' : 'bg-rose-50/40 hover:bg-rose-50/70'}
+                    >
+                      <td className="p-3 text-center font-mono text-slate-400 font-semibold">{row.rowNumber}</td>
+                      <td className="p-3 font-mono font-medium text-slate-700">
+                        {row.employee_id || <span className="text-slate-400 italic">(Auto)</span>}
+                      </td>
+                      <td className="p-3 font-semibold text-slate-900">{row.username || '-'}</td>
+                      <td className="p-3 text-slate-800">{row.full_name || '-'}</td>
+                      <td className="p-3 text-slate-700 font-medium">{row.role || '-'}</td>
+                      <td className="p-3 text-slate-600">
+                        {row.branch} / {row.area} / {row.department}
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          row.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                        }`}>
+                          {row.status}
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        {row.isValid ? (
+                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-100/90 px-2 py-0.5 rounded-md text-[11px]">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            Valid
+                          </span>
+                        ) : (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1 font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-md text-[11px]">
+                              <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                              Error
+                            </span>
+                            <ul className="text-[11px] text-rose-600 font-medium list-disc list-inside space-y-0.5 mt-1">
+                              {row.errors.map((err, idx) => (
+                                <li key={idx}>{err}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+              <span className="text-xs text-slate-500">
+                Baris bertanda <strong className="text-rose-600">Error</strong> akan otomatis dilewati dan tidak diimpor.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsImportModalOpen(false);
+                    setParsedImportRows([]);
+                  }}
+                  disabled={isImporting}
+                  className="px-4 py-2 border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmBulkImport}
+                  disabled={isImporting || parsedImportRows.filter(r => r.isValid).length === 0}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold rounded-xl transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
+                >
+                  {isImporting ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Mengimpor Data...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Import {parsedImportRows.filter(r => r.isValid).length} Baris Valid</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

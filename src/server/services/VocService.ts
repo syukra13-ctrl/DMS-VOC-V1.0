@@ -30,7 +30,11 @@ export class VocService {
       if (!user) return false;
       if (user.role === 'Administrator') return true;
       if (user.role === 'Operation Lead' && step <= 3) return true;
-      if (user.role === 'Function Head' || user.role === 'Koordinator Area' || user.role === 'Driver Coordinator') return true;
+      const reviewerRoles = [
+        'Function Head', 'Koordinator Area', 'Driver Coordinator',
+        'Operation Support', 'Head Of Business Operation', 'System Support', 'Driver Section Head'
+      ];
+      if (user.role && reviewerRoles.includes(user.role)) return true;
       return keys.some(k => 
         userPerms.includes(k) ||
         (k === 'Create VOC' && userPerms.includes('create_voc')) ||

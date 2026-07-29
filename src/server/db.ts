@@ -178,6 +178,10 @@ export function getInitialDatabaseStructure() {
     MASTER_ROLE: [
       { name: "Administrator", dashboard_view: "FULL", can_write: "YES" },
       { name: "Function Head", dashboard_view: "SECTION", can_write: "YES" },
+      { name: "Head Of Business Operation", dashboard_view: "SECTION", can_write: "YES" },
+      { name: "Operation Support", dashboard_view: "SECTION", can_write: "YES" },
+      { name: "System Support", dashboard_view: "SECTION", can_write: "YES" },
+      { name: "Driver Section Head", dashboard_view: "SECTION", can_write: "YES" },
       { name: "Operation Lead", dashboard_view: "BRANCH", can_write: "YES" },
       { name: "Koordinator Area", dashboard_view: "PERSONAL", can_write: "YES" },
       { name: "Customer", dashboard_view: "NONE", can_write: "FEEDBACK_ONLY" }

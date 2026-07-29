@@ -101,7 +101,11 @@ export default function SlaDashboard({ user, onShowToast, onNavigate }: SlaDashb
         (user.permissions && user.permissions.includes('Approve VOC') && ['REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'WAITING APPROVAL', 'WAITING_APPROVAL'].includes(normS));
       return isAllowed;
     }
-    if (user.role === 'Function Head' || user.role === 'Section Head') {
+    const reviewerRoles = [
+      'Function Head', 'Section Head', 'Operation Support',
+      'Head Of Business Operation', 'System Support', 'Driver Section Head'
+    ];
+    if (reviewerRoles.includes(user.role)) {
       const normS = (t.status || '').toUpperCase();
       return ['REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'WAITING APPROVAL', 'WAITING_APPROVAL', 'RETURNED'].includes(normS);
     }
@@ -841,6 +845,10 @@ export default function SlaDashboard({ user, onShowToast, onNavigate }: SlaDashb
                   >
                     <option value="Administrator">Administrator</option>
                     <option value="Function Head">Function Head</option>
+                    <option value="Head Of Business Operation">Head Of Business Operation</option>
+                    <option value="Operation Support">Operation Support</option>
+                    <option value="System Support">System Support</option>
+                    <option value="Driver Section Head">Driver Section Head</option>
                     <option value="Operation Lead">Operation Lead</option>
                     <option value="Koordinator Area">Koordinator Area</option>
                   </select>

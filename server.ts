@@ -225,6 +225,18 @@ const defaultRolePermissions: Record<string, string[]> = {
   'Function Head': [
     'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
   ],
+  'Head Of Business Operation': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+  ],
+  'Operation Support': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+  ],
+  'System Support': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+  ],
+  'Driver Section Head': [
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+  ],
   'Koordinator Area': [
     'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
   ],
@@ -2100,6 +2112,128 @@ function normalizeArea(areaInput?: string, fallbackArea: string = 'Central'): st
   if (cleanArea === 'Eastern') cleanArea = 'Timur';
   return cleanArea;
 }
+
+// Bulk Import System Users
+app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('Manage Users'), async (req, res) => {
+  const { users } = req.body;
+  if (!Array.isArray(users) || users.length === 0) {
+    res.status(400).json({ success: false, message: 'Data user tidak boleh kosong.', errors: ['INVALID_INPUT'] });
+    return;
+  }
+
+  try {
+    const existingUsers = await repos.MASTER_USER.findAll();
+    const existingUsernames = new Set(existingUsers.map((u: any) => String(u.username || '').toLowerCase().trim()));
+    const existingEmpIds = new Set(existingUsers.map((u: any) => String(u.employee_id || '').toUpperCase().trim()));
+
+    let maxEmpNum = 0;
+    existingUsers.forEach((usr: any) => {
+      if (usr.employee_id && String(usr.employee_id).toUpperCase().startsWith('EMP-')) {
+        const num = parseInt(String(usr.employee_id).replace(/^EMP-/i, ''), 10);
+        if (!isNaN(num) && num > maxEmpNum) {
+          maxEmpNum = num;
+        }
+      }
+    });
+
+    let createdCount = 0;
+    let failedCount = 0;
+    const errors: Array<{ username: string; message: string }> = [];
+    const createdUsers: any[] = [];
+
+    for (let i = 0; i < users.length; i++) {
+      const u = users[i];
+      const rawUsername = String(u.username || '').trim();
+      const rawFullName = String(u.full_name || '').trim();
+      const rawPassword = String(u.password || '').trim();
+      const rawRole = String(u.role || '').trim();
+      const rawStatus = String(u.status || 'ACTIVE').trim().toUpperCase();
+
+      if (!rawUsername || !rawPassword || !rawRole) {
+        failedCount++;
+        errors.push({ username: rawUsername || `Baris #${i + 1}`, message: 'Username, password, dan role wajib diisi.' });
+        continue;
+      }
+
+      if (existingUsernames.has(rawUsername.toLowerCase())) {
+        failedCount++;
+        errors.push({ username: rawUsername, message: 'Username sudah terdaftar dalam sistem.' });
+        continue;
+      }
+
+      if (rawPassword.length < 8) {
+        failedCount++;
+        errors.push({ username: rawUsername, message: 'Password minimal 8 karakter.' });
+        continue;
+      }
+
+      const cleanArea = normalizeArea(u.area, 'Central');
+      
+      let empId = u.employee_id && String(u.employee_id).trim() !== ''
+        ? String(u.employee_id).trim()
+        : '';
+
+      if (!empId) {
+        do {
+          maxEmpNum++;
+          empId = `EMP-${String(maxEmpNum).padStart(3, '0')}`;
+        } while (existingEmpIds.has(empId.toUpperCase()));
+      }
+
+      if (existingEmpIds.has(empId.toUpperCase())) {
+        failedCount++;
+        errors.push({ username: rawUsername, message: `Employee ID "${empId}" sudah digunakan.` });
+        continue;
+      }
+
+      const rolePerms = defaultRolePermissions[rawRole] || defaultRolePermissions['Operation Lead'] || [];
+
+      const newUser = {
+        employee_id: empId,
+        username: rawUsername,
+        full_name: rawFullName || rawUsername,
+        password_hash: hashPassword(rawPassword),
+        role: rawRole,
+        branch: u.branch ? String(u.branch).trim() : 'Jakarta',
+        area: cleanArea,
+        department: u.department ? String(u.department).trim() : 'Operations',
+        status: ['ACTIVE', 'INACTIVE'].includes(rawStatus) ? rawStatus : 'ACTIVE',
+        failed_attempts: 0,
+        locked_until: null,
+        permissions: Array.isArray(u.permissions) && u.permissions.length > 0 ? u.permissions : rolePerms
+      };
+
+      await repos.MASTER_USER.create(newUser);
+      existingUsernames.add(rawUsername.toLowerCase());
+      existingEmpIds.add(empId.toUpperCase());
+      createdUsers.push({ username: rawUsername, full_name: newUser.full_name, role: rawRole, employee_id: empId });
+      createdCount++;
+    }
+
+    masterCache.invalidate('MASTER_USER');
+    masterCache.clear();
+
+    await PrismaService.logEvent(
+      (req as any).user.username,
+      'BULK_IMPORT_USERS',
+      'ADMIN_MODULE',
+      `Bulk imported ${createdCount} users successfully. ${failedCount} skipped.`
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Berhasil mengimpor ${createdCount} user baru.`,
+      data: {
+        created_count: createdCount,
+        failed_count: failedCount,
+        created_users: createdUsers,
+        errors
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 // Create new system user
 app.post('/api/admin/users', requireAuth, requirePermission('Manage Users'), async (req, res) => {
