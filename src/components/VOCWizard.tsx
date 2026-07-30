@@ -46,7 +46,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     assigned_coordinator: user.full_name || user.username,
     problem_id: '',
     smart_value: '',
-    root_cause_category: 'Human Error',
+    root_cause_category: '',
     investigation_notes: '',
     validation_result: 'VALID',
 
@@ -83,6 +83,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
   const [smartOpen, setSmartOpen] = useState(false);
   const [vocSources, setVocSources] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
+  const [rootCauses, setRootCauses] = useState<any[]>([]);
 
   // Combobox Search States
   const [customerSearch, setCustomerSearch] = useState('');
@@ -136,7 +137,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
   useEffect(() => {
     const loadMasterData = async () => {
       try {
-        const [driversRes, branchesRes, custRes, catRes, usersRes, smartRes, sourcesRes, deptRes] = await Promise.all([
+        const [driversRes, branchesRes, custRes, catRes, usersRes, smartRes, sourcesRes, deptRes, rootCauseRes] = await Promise.all([
           fetch('/api/sheets/MASTER_DRIVER'),
           fetch('/api/sheets/MASTER_BRANCH'),
           fetch('/api/sheets/MASTER_CUSTOMER'),
@@ -144,7 +145,8 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
           fetch('/api/sheets/MASTER_USER'),
           fetch('/api/sheets/MASTER_SMART'),
           fetch('/api/sheets/MASTER_VOC_SOURCE'),
-          fetch('/api/sheets/MASTER_DEPARTMENT')
+          fetch('/api/sheets/MASTER_DEPARTMENT'),
+          fetch('/api/sheets/MASTER_ROOT_CAUSE')
         ]);
 
         const safeParseJson = async (res: Response) => {
@@ -190,6 +192,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
 
         const deptJson = await safeParseJson(deptRes);
         if (deptJson) setDepartments(deptJson.success ? deptJson.data : deptJson);
+
+        const rootCauseJson = await safeParseJson(rootCauseRes);
+        if (rootCauseJson) setRootCauses(rootCauseJson.success ? rootCauseJson.data : rootCauseJson);
       } catch (err) {
         console.error('Error loading Master sheet dropdowns:', err);
       }
@@ -1600,17 +1605,21 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-slate-600 mb-1">{t.form.root_cause_category}</label>
+                          <label className="block text-xs font-bold text-slate-600 mb-1">{t.form.root_cause_category} *</label>
                           <select
-                            value={ticketData.root_cause_category || 'Human Error'}
+                            value={ticketData.root_cause_category || ''}
                             disabled={isStep2Disabled}
                             onChange={e => setTicketData({ ...ticketData, root_cause_category: e.target.value })}
-                            className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-semibold text-slate-700"
+                            className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-semibold text-slate-700 cursor-pointer"
                           >
-                            <option value="Human Error">👤 Human Error (Kelalaian Manusia, perilaku)</option>
-                            <option value="Vehicle Issue">🚛 Masalah Kendaraan (Mogok, kerusakan)</option>
-                            <option value="Process Fail">📦 Kegagalan Proses (Pemuatan, pengikatan)</option>
-                            <option value="External Cause">🌧️ Faktor Eksternal (Lalu lintas, cuaca)</option>
+                            <option value="" disabled>- Pilih Kategori Akar Masalah -</option>
+                            {rootCauses
+                              .filter((rc: any) => !rc.status || rc.status.toUpperCase() === 'ACTIVE')
+                              .map((rc: any) => (
+                                <option key={rc.id || rc.name} value={rc.name}>
+                                  {rc.name}{rc.description ? ` (${rc.description})` : ''}
+                                </option>
+                              ))}
                           </select>
                         </div>
 
