@@ -372,10 +372,13 @@ export default function MasterDataCenter({ user, onShowToast }: MasterDataCenter
       payload[activeTableDef.pk] = formData[activeTableDef.pk];
     }
 
-    if (selectedTableKey === 'MASTER_DRIVER') {
+    if (selectedTableKey === 'MASTER_DRIVER' || selectedTableKey === 'MASTER_CUSTOMER' || selectedTableKey === 'MASTER_CUSTOMER_PIC') {
       if (payload.name) {
         payload.name = String(payload.name).trim().replace(/\s+/g, ' ').toUpperCase();
       }
+    }
+
+    if (selectedTableKey === 'MASTER_DRIVER') {
       const phone = String(payload.phone_number || '').trim();
       if (!phone.startsWith('08') && !phone.startsWith('+62')) {
         onShowToast('Nomor HP driver harus diawali dengan 08 atau +62.', 'error');
@@ -855,17 +858,13 @@ export default function MasterDataCenter({ user, onShowToast }: MasterDataCenter
                         }}
                         onBlur={() => {
                           if (formData[f.key]) {
-                            if (selectedTableKey === 'MASTER_DRIVER' && f.key === 'name') {
-                              setFormData(prev => ({ ...prev, [f.key]: toProperCase(prev[f.key]) }));
-                            } else if (selectedTableKey === 'MASTER_CUSTOMER' && f.key === 'name') {
+                            if ((selectedTableKey === 'MASTER_DRIVER' || selectedTableKey === 'MASTER_CUSTOMER' || selectedTableKey === 'MASTER_CUSTOMER_PIC') && f.key === 'name') {
                               setFormData(prev => ({ ...prev, [f.key]: toUpperCaseText(prev[f.key]) }));
-                            } else if (selectedTableKey === 'MASTER_CUSTOMER_PIC' && f.key === 'name') {
-                              setFormData(prev => ({ ...prev, [f.key]: toProperCase(prev[f.key]) }));
                             }
                           }
                         }}
                         className={`w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-hidden focus:border-blue-600 transition-colors ${
-                          selectedTableKey === 'MASTER_CUSTOMER' && f.key === 'name' ? 'uppercase' : ''
+                          (selectedTableKey === 'MASTER_DRIVER' || selectedTableKey === 'MASTER_CUSTOMER' || selectedTableKey === 'MASTER_CUSTOMER_PIC') && f.key === 'name' ? 'uppercase' : ''
                         }`}
                       />
                     )}

@@ -7,7 +7,7 @@ import {
 import { VOCTicket, User, TimelineEntry } from '../types.js';
 import { t, translateStatus, translatePriority, formatDate } from '../locales/id.js';
 import { hasPermission } from '../utils/rbac.js';
-import { toProperCase, toUpperCaseText } from '../utils/textFormat.js';
+import { toUpperCaseText } from '../utils/textFormat.js';
 
 interface VOCWizardProps {
   user: User;
@@ -277,6 +277,24 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
       const payload = { ...(dataOverride || ticketData) };
       payload.is_draft = isDraft;
 
+      // Auto-format name fields to UPPERCASE before saving/submitting
+      if (payload.customer) {
+        payload.customer = toUpperCaseText(payload.customer.trim());
+      }
+      if (payload.customer_pic) {
+        payload.customer_pic = toUpperCaseText(payload.customer_pic.trim());
+      }
+      if (payload.pic_followup) {
+        payload.pic_followup = toUpperCaseText(payload.pic_followup.trim());
+      }
+      if (driverSearch) {
+        const formattedDriver = toUpperCaseText(driverSearch.trim());
+        setDriverSearch(formattedDriver);
+      }
+      if (payload.driver_name) {
+        payload.driver_name = toUpperCaseText(payload.driver_name.trim());
+      }
+
       // Ensure correct status is set based on draft vs submit on the payload
       if (stepToSave === 1) {
         if (!payload.operation_lead || !payload.operation_lead.trim()) {
@@ -462,73 +480,55 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     }
 
     setUploading(true);
-    setUploadProgress(5);
-
-    // 2. Setup AbortController for 30s upload timeout
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      controller.abort();
-    }, 30000);
+    setUploadProgress(10);
 
     try {
-      setUploadProgress(15);
+      const formData = new FormData();
+      formData.append('file', file);
 
-      // Import upload dynamically to comply with client-side requirements
-      const { upload } = await import('@vercel/blob/client');
+      const xhr = new XMLHttpRequest();
 
-      setUploadProgress(25);
-
-      const blob = await upload(file.name, file, {
-        access: 'public',
-        handleUploadUrl: `/api/voc/${localEditingTicketNumber}/attachment/upload-url`,
-        abortSignal: controller.signal,
-        clientPayload: JSON.stringify({
-          contentType: file.type,
-          size: file.size,
-        }),
-        onUploadProgress: (progressEvent: any) => {
-          let pct = 0;
-          if (progressEvent && typeof progressEvent.percentage === 'number') {
-            pct = progressEvent.percentage;
-          } else if (progressEvent && typeof progressEvent.loaded === 'number' && typeof progressEvent.total === 'number' && progressEvent.total > 0) {
-            pct = Math.round((progressEvent.loaded / progressEvent.total) * 100);
+      const uploadPromise = new Promise<{ ok: boolean; status: number; response: any }>((resolve, reject) => {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            const pct = Math.round((event.loaded / event.total) * 90);
+            setUploadProgress(Math.max(10, pct));
           }
-          // Map progress scale from 25% to 90%
-          const mappedProgress = Math.min(90, Math.max(25, Math.round(25 + (pct * 0.65))));
-          setUploadProgress(mappedProgress);
-        }
+        };
+
+        xhr.onload = () => {
+          let responseJson;
+          try {
+            responseJson = JSON.parse(xhr.responseText);
+          } catch (err) {
+            responseJson = { message: xhr.responseText || 'Gagal memproses respon server.' };
+          }
+          resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, response: responseJson });
+        };
+
+        xhr.onerror = () => reject(new Error('Gagal mengunggah file. Koneksi jaringan terputus.'));
+        xhr.ontimeout = () => reject(new Error('Waktu pengunggahan habis (Timeout 60 detik).'));
+        xhr.onabort = () => reject(new Error('Pengunggahan file dibatalkan.'));
+
+        xhr.open('POST', `/api/voc/${localEditingTicketNumber}/attachment/direct-upload`);
+        xhr.timeout = 60000;
+        xhr.send(formData);
       });
 
-      // Clear timeout as soon as blob storage upload completes
-      clearTimeout(timeoutId);
-      setUploadProgress(95);
+      const res = await uploadPromise;
 
-      // Simpan URL attachment ke database
-      const saveRes = await fetch(`/api/voc/${localEditingTicketNumber}/attachment`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ attachment_url: blob.url })
-      });
-
-      if (saveRes.ok) {
-        const json = await saveRes.json();
-        const updatedTicket = json.data;
+      if (res.ok && res.response.success) {
+        const updatedTicket = res.response.data;
         setTicketData(updatedTicket);
         if (onUpdateTicket) onUpdateTicket(updatedTicket);
         setUploadProgress(100);
         onShowToast('File lampiran bukti berhasil diunggah!', 'success');
       } else {
-        const errJson = await saveRes.json();
-        onShowToast(errJson.message || 'Gagal menyimpan lampiran ke database.', 'error');
+        onShowToast(res.response?.message || 'Gagal mengunggah file lampiran.', 'error');
       }
     } catch (err: any) {
-      clearTimeout(timeoutId);
       console.error('File upload error:', err);
-      if (err.name === 'AbortError' || err.message?.includes('aborted') || err.message?.includes('timeout') || err.message?.includes('Timeout')) {
-        onShowToast('Upload gagal karena batas waktu (Timeout 30 detik) terlampaui. Silakan coba lagi.', 'error');
-      } else {
-        onShowToast(err.message || 'Kesalahan saat mengunggah file.', 'error');
-      }
+      onShowToast(err.message || 'Kesalahan saat mengunggah file.', 'error');
     } finally {
       setUploading(false);
       setUploadProgress(null);
@@ -903,16 +903,16 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       <label className="block text-xs font-bold text-slate-600 mb-1">{t.form.customer_pic}</label>
                       <input
                         type="text"
-                        placeholder="misal. Sari Indah"
+                        placeholder="misal. SARI INDAH"
                         value={ticketData.customer_pic || ''}
                         disabled={isStep1Saved}
                         onChange={e => setTicketData({ ...ticketData, customer_pic: e.target.value })}
                         onBlur={() => {
                           if (ticketData.customer_pic) {
-                            setTicketData(prev => ({ ...prev, customer_pic: toProperCase(prev.customer_pic) }));
+                            setTicketData(prev => ({ ...prev, customer_pic: toUpperCaseText(prev.customer_pic) }));
                           }
                         }}
-                        className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-medium text-slate-700"
+                        className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-medium text-slate-700 uppercase"
                       />
                     </div>
 
@@ -926,7 +926,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                           disabled={isStep1Saved}
                           onFocus={() => setDriverDropdownOpen(true)}
                           onBlur={() => {
-                            const formatted = toProperCase(driverSearch);
+                            const formatted = toUpperCaseText(driverSearch);
                             if (formatted !== driverSearch) {
                               setDriverSearch(formatted);
                             }
@@ -939,7 +939,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                               setTicketData(prev => ({ ...prev, driver_id: '' }));
                             }
                           }}
-                          className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all font-semibold text-slate-700"
+                          className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all font-semibold text-slate-700 uppercase"
                         />
                         <span className="absolute right-3 top-3 text-slate-400 pointer-events-none text-xs">▼</span>
                       </div>
@@ -1057,10 +1057,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                         onChange={e => setTicketData({ ...ticketData, pic_followup: e.target.value })}
                         onBlur={() => {
                           if (ticketData.pic_followup) {
-                            setTicketData(prev => ({ ...prev, pic_followup: toProperCase(prev.pic_followup) }));
+                            setTicketData(prev => ({ ...prev, pic_followup: toUpperCaseText(prev.pic_followup) }));
                           }
                         }}
-                        className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors text-slate-700"
+                        className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors text-slate-700 uppercase"
                       />
                     </div>
 
@@ -2168,17 +2168,17 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                 <label className="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap *</label>
                 <input
                   type="text"
-                  placeholder="misal. Ahmad Sodikin"
+                  placeholder="misal. AHMAD SODIKIN"
                   value={newDriverData.name}
                   onChange={e => setNewDriverData({ ...newDriverData, name: e.target.value })}
                   onBlur={() => {
                     if (newDriverData.name) {
-                      setNewDriverData(prev => ({ ...prev, name: toProperCase(prev.name) }));
+                      setNewDriverData(prev => ({ ...prev, name: toUpperCaseText(prev.name) }));
                     }
                   }}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-semibold text-slate-700"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors font-semibold text-slate-700 uppercase"
                 />
-                <span className="text-[10px] text-slate-400 block mt-1">Format Proper Case (kapital di awal tiap kata).</span>
+                <span className="text-[10px] text-slate-400 block mt-1">Format UPPERCASE (kapital semua).</span>
               </div>
 
               <div>
@@ -2226,7 +2226,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                     return;
                   }
                   const id = newDriverData.id.trim();
-                  const name = toProperCase(newDriverData.name.trim().replace(/\s+/g, ' '));
+                  const name = toUpperCaseText(newDriverData.name.trim().replace(/\s+/g, ' '));
                   const phone = newDriverData.phone_number.trim();
                   const branch = newDriverData.branch.trim();
 

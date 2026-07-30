@@ -1516,6 +1516,117 @@ app.get('/api/voc/:vocNumber', async (req, res) => {
   }
 });
 
+// Direct file upload handler for VOC Wizard Attachments (supports local storage & Vercel Blob)
+app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.single('file'), async (req, res) => {
+  const { vocNumber } = req.params;
+  const username = (req as any).user.username;
+
+  try {
+    if (!req.file) {
+      res.status(400).json({ success: false, message: 'File tidak ditemukan.' });
+      return;
+    }
+
+    const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
+    if (!ticket) {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+      }
+      res.status(404).json({ success: false, message: `VOC Ticket ${vocNumber} tidak ditemukan.` });
+      return;
+    }
+
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowedTypes.includes(req.file.mimetype)) {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+      }
+      res.status(400).json({ success: false, message: 'Tipe file tidak diizinkan! Hanya PDF, JPG, atau PNG.' });
+      return;
+    }
+
+    if (req.file.size > 3 * 1024 * 1024) {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+      }
+      res.status(400).json({ success: false, message: 'Ukuran file melebihi batas maksimal 3MB.' });
+      return;
+    }
+
+    let attachmentUrl = `/uploads/${req.file.filename}`;
+
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      try {
+        const { put } = await import('@vercel/blob');
+        const fileBuffer = fs.readFileSync(req.file.path);
+        let blobResult;
+        try {
+          blobResult = await put(req.file.originalname, fileBuffer, {
+            access: 'public',
+            contentType: req.file.mimetype,
+          });
+        } catch (pubErr: any) {
+          if (pubErr.message?.includes('private store') || pubErr.message?.includes('access')) {
+            blobResult = await put(req.file.originalname, fileBuffer, {
+              access: 'private',
+              contentType: req.file.mimetype,
+            });
+          } else {
+            throw pubErr;
+          }
+        }
+        attachmentUrl = blobResult.url;
+        if (req.file.path && fs.existsSync(req.file.path)) {
+          try { fs.unlinkSync(req.file.path); } catch (e) {}
+        }
+      } catch (blobErr) {
+        console.warn('[Upload] Vercel Blob upload failed or disabled, falling back to local storage:', blobErr);
+      }
+    }
+
+    if (ticket.attachment_url) {
+      if (ticket.attachment_url.startsWith('http') && process.env.BLOB_READ_WRITE_TOKEN) {
+        try {
+          await del(ticket.attachment_url);
+        } catch (delErr) {
+          console.error(`Failed to delete previous Vercel Blob file:`, delErr);
+        }
+      } else if (ticket.attachment_url.startsWith('/uploads/')) {
+        const localPath = path.join(process.cwd(), 'public', ticket.attachment_url);
+        if (fs.existsSync(localPath)) {
+          try { fs.unlinkSync(localPath); } catch (e) {}
+        }
+      }
+    }
+
+    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
+      attachment_url: attachmentUrl,
+      updated_at: new Date().toISOString(),
+      updated_by: username,
+    });
+
+    await PrismaService.addTimelineRecord(
+      vocNumber,
+      username,
+      'Attachment Uploaded',
+      `Attachment file ${req.file.originalname} uploaded successfully.`
+    );
+
+    res.json({
+      success: true,
+      message: 'Lampiran bukti berhasil diunggah.',
+      data: updated,
+      attachment_url: attachmentUrl,
+    });
+  } catch (err: any) {
+    console.error('Direct upload error:', err);
+    if (req.file?.path && fs.existsSync(req.file.path)) {
+      try { fs.unlinkSync(req.file.path); } catch (e) {}
+    }
+    res.status(500).json({ success: false, message: err.message || 'Gagal mengunggah lampiran.' });
+  }
+});
+
 // File upload handler for VOC Wizard Attachments (Generating signed upload URL via Vercel Blob)
 app.post('/api/voc/:vocNumber/attachment/upload-url', requireAuth, async (req, res) => {
   const { vocNumber } = req.params;
@@ -1634,12 +1745,19 @@ app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
       return;
     }
 
-    if (ticket.attachment_url && ticket.attachment_url.startsWith('http')) {
-      try {
-        await del(ticket.attachment_url);
-        console.log(`Successfully deleted Vercel Blob file: ${ticket.attachment_url}`);
-      } catch (delErr: any) {
-        console.error(`Failed to delete Vercel Blob file (${ticket.attachment_url}):`, delErr);
+    if (ticket.attachment_url) {
+      if (ticket.attachment_url.startsWith('http')) {
+        try {
+          await del(ticket.attachment_url);
+          console.log(`Successfully deleted Vercel Blob file: ${ticket.attachment_url}`);
+        } catch (delErr: any) {
+          console.error(`Failed to delete Vercel Blob file (${ticket.attachment_url}):`, delErr);
+        }
+      } else if (ticket.attachment_url.startsWith('/uploads/')) {
+        const localPath = path.join(process.cwd(), 'public', ticket.attachment_url);
+        if (fs.existsSync(localPath)) {
+          try { fs.unlinkSync(localPath); } catch (e) {}
+        }
       }
     }
 
