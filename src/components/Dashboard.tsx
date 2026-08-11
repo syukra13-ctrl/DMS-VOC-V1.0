@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   LayoutGrid, AlertCircle, CheckCircle2, Clock, TrendingUp, HelpCircle,
-  Truck, User, Activity, MapPin, Circle, Loader2, BadgeCheck, Star, X, Info
+  Truck, User, Activity, MapPin, Circle, Loader2, BadgeCheck, Star, X, Info, UserCheck
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip as ReChartsTooltip,
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line, LabelList
 } from 'recharts';
 import { VOCTicket } from '../types.js';
 import { GlobalFilterState } from './GlobalFilterBar.js';
@@ -246,6 +246,36 @@ export default function Dashboard({
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 8);
+  }, [filteredTickets]);
+
+  // Compute stats for "Distribusi VOC per Operation Lead" (Sorted desc)
+  const operationLeadStats = useMemo(() => {
+    const counts: Record<string, { name: string; count: number; branches: Record<string, number> }> = {};
+    filteredTickets.forEach(t => {
+      const lead = (t.operation_lead && t.operation_lead.trim() !== '' && t.operation_lead !== 'N/A')
+        ? t.operation_lead.trim()
+        : 'Belum Ditentukan';
+      if (!counts[lead]) {
+        counts[lead] = { name: lead, count: 0, branches: {} };
+      }
+      counts[lead].count++;
+      const branch = t.branch || 'Lainnya';
+      counts[lead].branches[branch] = (counts[lead].branches[branch] || 0) + 1;
+    });
+
+    return Object.values(counts)
+      .map(item => {
+        const sortedBranches = Object.entries(item.branches).sort((a, b) => b[1] - a[1]);
+        const dominantBranch = sortedBranches.length > 0 ? sortedBranches[0][0] : '-';
+        const otherBranchCount = sortedBranches.length - 1;
+        const branchLabel = otherBranchCount > 0 ? `${dominantBranch} (+${otherBranchCount})` : dominantBranch;
+        return {
+          ...item,
+          dominantBranch,
+          branchLabel
+        };
+      })
+      .sort((a, b) => b.count - a.count);
   }, [filteredTickets]);
 
   // Compute top 5 drivers with 'Komplain' type
@@ -844,6 +874,78 @@ export default function Dashboard({
             )}
           </div>
         </div>
+      </div>
+
+      {/* CARD: Distribusi VOC per Operation Lead */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-100 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+            <UserCheck className="w-4 h-4 text-emerald-600" />
+            Distribusi VOC per Operation Lead
+          </h3>
+          <span className="text-[11px] font-semibold text-slate-400">
+            Total {operationLeadStats.reduce((acc, curr) => acc + curr.count, 0)} Tiket
+          </span>
+        </div>
+
+        {operationLeadStats.length === 0 ? (
+          <div className="py-12 text-center text-xs text-slate-400 italic">
+            Tidak ada data Operation Lead dalam filter saat ini.
+          </div>
+        ) : (
+          <div className="w-full overflow-x-auto">
+            <div style={{ height: `${Math.max(500, operationLeadStats.length * 36)}px`, minWidth: '450px' }} className="w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  layout="vertical"
+                  data={operationLeadStats}
+                  margin={{ top: 10, right: 40, left: 20, bottom: 10 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#F1F5F9" />
+                  <XAxis
+                    type="number"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: '#64748B', fontSize: 10 }}
+                    allowDecimals={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={180}
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: '#334155', fontSize: 11, fontWeight: 600 }}
+                    interval={0}
+                  />
+                  <ReChartsTooltip
+                    cursor={{ fill: '#F8FAFC' }}
+                    content={({ active, payload }) => {
+                      if (active && payload && payload.length) {
+                        const data = payload[0].payload;
+                        return (
+                          <div className="bg-slate-900 text-white p-2.5 rounded-xl text-xs shadow-lg border border-slate-800 space-y-1">
+                            <p className="font-bold text-indigo-300">{data.name}</p>
+                            <p className="text-slate-200">
+                              Jumlah Tiket: <strong className="text-white font-bold">{data.count}</strong>
+                            </p>
+                            <p className="text-slate-400 text-[10px]">
+                              Cabang Dominan: <span className="text-slate-200 font-medium">{data.branchLabel}</span>
+                            </p>
+                          </div>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
+                  <Bar dataKey="count" name="Jumlah Tiket" fill="#6366F1" radius={[0, 6, 6, 0]} barSize={18}>
+                    <LabelList dataKey="count" position="right" fill="#475569" fontSize={11} fontWeight={700} offset={10} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* BOTTOM SECTION: TOP CUSTOMER, TOP DRIVER, ACTIVE INCIDENTS */}

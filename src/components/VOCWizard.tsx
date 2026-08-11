@@ -219,6 +219,17 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
       const preloadedTicket = tickets.find(t => t.voc_number === localEditingTicketNumber);
       if (preloadedTicket) {
         const ticket = { ...preloadedTicket };
+        if (user && user.role === 'Operation Lead') {
+          const userFullName = (user.full_name || user.username || '').trim().toLowerCase();
+          const ticketOpLead = (ticket.operation_lead || '').trim().toLowerCase();
+          if (ticketOpLead && ticketOpLead !== userFullName) {
+            onShowToast('Tiket ini bukan milik Anda dan tidak dapat diakses.', 'error');
+            if (onNavigate) {
+              onNavigate('voc_registry');
+            }
+            return;
+          }
+        }
         if (ticket.received_date) {
           ticket.received_date = new Date(ticket.received_date).toISOString().slice(0, 16);
         }
@@ -234,6 +245,13 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         setLoading(true);
         try {
           const res = await fetch(`/api/voc/${localEditingTicketNumber}`);
+          if (res.status === 403) {
+            onShowToast('Tiket ini bukan milik Anda dan tidak dapat diakses.', 'error');
+            if (onNavigate) {
+              onNavigate('voc_registry');
+            }
+            return;
+          }
           if (res.ok) {
             const json = await res.json();
             const data = json.success ? json.data : json;

@@ -9,7 +9,7 @@ import autoTable from 'jspdf-autotable';
 import ExcelJS from 'exceljs';
 
 import { VOCTicket } from '../types.js';
-import { formatDate } from '../locales/id.js';
+import { formatDate, formatTimeWIB } from '../locales/id.js';
 
 interface VOCDetailViewProps {
   ticket: VOCTicket | null | undefined;
@@ -247,6 +247,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         ['Customer PIC', ticket.customer_pic || 'N/A'],
         ['Cabang / Branch', ticket.branch || 'N/A'],
         ['Tanggal Diterima', ticket.received_date ? formatDate(ticket.received_date, true) : 'N/A'],
+        ['Jam Kejadian', ticket.received_date ? formatTimeWIB(ticket.received_date) : 'N/A'],
         ['Sumber Pengaduan', ticket.source || 'N/A'],
         ['Prioritas', ticket.priority || 'N/A'],
         ['Kategori', ticket.category || 'N/A'],
@@ -484,8 +485,8 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       addSectionHeader('1. STEP 1 — INFORMASI VOC', '475569');
       addDetailRow('Nomor VOC', ticket.voc_number, 'Status VOC', getDisplayStatus(ticket.status));
       addDetailRow('Jenis VOC', ticket.voc_type || 'Komplain', 'Cabang / Branch', ticket.branch);
-      addDetailRow('Sumber Pengaduan', ticket.source, 'Tanggal Diterima', ticket.received_date ? formatDate(ticket.received_date, true) : '-');
-      addDetailRow('Prioritas', ticket.priority, 'Kategori', ticket.category || '-');
+      addDetailRow('Tanggal Diterima', ticket.received_date ? formatDate(ticket.received_date, true) : '-', 'Jam Kejadian', ticket.received_date ? formatTimeWIB(ticket.received_date) : '-');
+      addDetailRow('Sumber Pengaduan', ticket.source, 'Prioritas', ticket.priority);
       addDetailRow('Nama Customer', ticket.customer, 'Customer PIC', ticket.customer_pic);
       addDetailRow('Nama Pengemudi', ticket.driver_name, 'Driver ID', ticket.driver_id);
       addDetailRow('Lead Operasional', ticket.operation_lead, 'Jabatan PIC Follow UP', ticket.pic_followup_role || '-');
@@ -949,6 +950,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
             <InfoField label="Jenis VOC" value={ticket.voc_type || 'Komplain'} />
             <InfoField label="Cabang / Branch" value={ticket.branch} />
             <InfoField label="Tanggal Diterima" value={ticket.received_date ? formatDate(ticket.received_date, true) : '—'} />
+            <InfoField label="Jam Kejadian" value={ticket.received_date ? formatTimeWIB(ticket.received_date) : '—'} />
             <InfoField label="Sumber Pengaduan" value={ticket.source} />
             <InfoField label="Customer Account" value={ticket.customer} />
             <InfoField label="Customer PIC" value={ticket.customer_pic} />

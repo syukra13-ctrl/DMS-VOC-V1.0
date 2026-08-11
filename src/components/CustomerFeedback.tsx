@@ -28,11 +28,11 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
         setTicket(data.ticket);
         
         // If feedback already submitted, set submitted state and data
-        if (data.feedback || (data.ticket && data.ticket.rating)) {
+        if (data.feedback) {
           setIsSubmitted(true);
-          setRating(data.feedback?.rating || data.ticket.rating);
-          setComment(data.feedback?.comment || data.ticket.feedback_comment);
-          setPicName(data.feedback?.customer_pic || data.ticket.customer_pic);
+          setRating(data.feedback.rating);
+          setComment(data.feedback.comment || data.ticket?.feedback_comment || '');
+          setPicName(data.feedback.customer_pic || data.ticket?.customer_pic || '');
         }
       } else {
         onShowToast('Invalid Feedback URL reference', 'error');

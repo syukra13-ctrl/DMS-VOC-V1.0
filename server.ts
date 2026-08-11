@@ -148,7 +148,7 @@ app.use('/api', (req: express.Request, res: express.Response, next: express.Next
 });
 
 // Helper: Extract session from cookies or Authorization header (stateless JWT)
-async function getSessionUser(req: express.Request): Promise<{ username: string; role: string; permissions: string[] } | null> {
+async function getSessionUser(req: express.Request): Promise<{ username: string; role: string; permissions: string[]; full_name: string } | null> {
   let sessionToken: string | undefined;
 
   const authHeader = req.headers.authorization;
@@ -188,7 +188,8 @@ async function getSessionUser(req: express.Request): Promise<{ username: string;
       return {
         username: user.username,
         role: user.role,
-        permissions: user.permissions || []
+        permissions: user.permissions || [],
+        full_name: user.full_name || user.username
       };
     }
   } catch (err) {
@@ -1070,10 +1071,28 @@ app.get('/api/voc', requireAuth, async (req, res) => {
     const limit = parseInt(req.query.limit as string) || 100; // Safe default limit of 100 rows to prevent unbound reads
     const skip = (page - 1) * limit;
 
-    const processedTickets = await VocService.getProcessedTicketsWithDetails({
+    const user = (req as any).user;
+    const queryOptions: any = {
       take: limit,
       skip: skip
-    });
+    };
+
+    if (user && user.role === 'Operation Lead') {
+      const userFullName = user.full_name || user.username;
+      const userUsername = user.username;
+      const orConditions: any[] = [
+        { operation_lead: { equals: userFullName, mode: 'insensitive' } },
+        { operation_lead: '' }
+      ];
+      if (userUsername && userUsername !== userFullName) {
+        orConditions.push({ operation_lead: { equals: userUsername, mode: 'insensitive' } });
+      }
+      queryOptions.where = {
+        OR: orConditions
+      };
+    }
+
+    const processedTickets = await VocService.getProcessedTicketsWithDetails(queryOptions);
 
     Logger.info(`[VOC] GET /api/voc: Successfully fetched ${processedTickets.length} complete processed tickets on page ${page}.`);
     res.json({
@@ -1454,6 +1473,22 @@ app.get('/api/voc/:vocNumber', async (req, res) => {
     if (!ticket) {
       res.status(404).json({ success: false, message: `VOC Ticket ${vocNumber} not found.`, errors: ['TICKET_NOT_FOUND'] });
       return;
+    }
+
+    // Optional guard: If caller has a valid session and is Operation Lead, verify ticket ownership
+    const sessionUser = await getSessionUser(req);
+    if (sessionUser && sessionUser.role === 'Operation Lead') {
+      const ticketOpLead = ticket.operation_lead ? String(ticket.operation_lead).trim().toLowerCase() : '';
+      const userFullName = sessionUser.full_name ? String(sessionUser.full_name).trim().toLowerCase() : '';
+      const userUsername = sessionUser.username ? String(sessionUser.username).trim().toLowerCase() : '';
+      if (ticketOpLead && ticketOpLead !== userFullName && ticketOpLead !== userUsername) {
+        res.status(403).json({
+          success: false,
+          message: 'Anda tidak memiliki akses ke tiket VOC ini.',
+          errors: ['FORBIDDEN_TICKET_ACCESS']
+        });
+        return;
+      }
     }
 
     // Join timeline progress & approvals using direct Prisma queries

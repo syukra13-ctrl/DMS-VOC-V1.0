@@ -444,7 +444,6 @@ export class PrismaService {
 
     if (decision === 'Approve' && rating && !isNaN(rating) && rating >= 1 && rating <= 5) {
       updateFields.reviewer_rating = rating;
-      updateFields.rating = rating;
     }
 
     // Update VOC ticket

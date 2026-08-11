@@ -567,7 +567,7 @@ export default function App() {
       <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 font-sans selection:bg-emerald-100">
         {/* Toast Toast alerts */}
         {toast && (
-          <div className={`fixed top-6 right-6 z-50 p-4 rounded-xl border shadow-xs flex items-center gap-3 max-w-sm animate-in fade-in slide-in-from-top-4 duration-200 ${
+          <div className={`fixed top-6 right-6 z-[110] p-4 rounded-xl border shadow-xs flex items-center gap-3 max-w-sm animate-in fade-in slide-in-from-top-4 duration-200 ${
             toast.type === 'success' ? 'bg-emerald-50/90 text-emerald-800 border-emerald-100/80' : 'bg-rose-50/90 text-rose-800 border-rose-100/80'
           }`}>
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
@@ -647,7 +647,7 @@ export default function App() {
     <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-800 selection:bg-emerald-100">
       {/* Toast notifications */}
       {toast && (
-        <div className={`fixed top-6 right-6 z-50 p-4 rounded-xl border shadow-xs flex items-center gap-3 max-w-sm animate-in fade-in slide-in-from-top-4 duration-200 ${
+        <div className={`fixed top-6 right-6 z-[110] p-4 rounded-xl border shadow-xs flex items-center gap-3 max-w-sm animate-in fade-in slide-in-from-top-4 duration-200 ${
           toast.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-100' : 'bg-rose-50 text-rose-800 border-rose-100'
         }`}>
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />

@@ -255,6 +255,38 @@ export const formatDateTimeWIB = (
   }
 };
 
+// Format Time only in Asia/Jakarta (WIB, UTC+7) timezone as HH:mm (24h)
+export const formatTimeWIB = (
+  dateInput: string | Date | null | undefined,
+  fallback = "—"
+): string => {
+  if (!dateInput) return fallback;
+  try {
+    const d = parseToUTCDate(dateInput);
+    if (isNaN(d.getTime())) return String(dateInput);
+
+    const formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+
+    const parts = formatter.formatToParts(d);
+    let hour = "", minute = "";
+    for (const part of parts) {
+      if (part.type === "hour") hour = part.value;
+      if (part.type === "minute") minute = part.value;
+    }
+
+    if (!hour || !minute) return String(dateInput);
+    if (hour === "24") hour = "00";
+    return `${hour}:${minute}`;
+  } catch {
+    return fallback;
+  }
+};
+
 // Format Date only in Asia/Jakarta (WIB, UTC+7) timezone as DD/MM/YYYY
 export const formatDateWIB = (
   dateInput: string | Date | null | undefined,

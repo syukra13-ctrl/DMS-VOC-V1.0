@@ -8,7 +8,7 @@ import ExcelJS from 'exceljs';
 import { VOCTicket, User } from '../types.js';
 import { hasPermission } from '../utils/rbac.js';
 import GlobalFilterBar, { GlobalFilterState } from './GlobalFilterBar.js';
-import { t, translateStatus, translatePriority, formatDate, formatDateWIB, formatDateTimeWIB } from '../locales/id.js';
+import { t, translateStatus, translatePriority, formatDate, formatDateWIB, formatDateTimeWIB, formatTimeWIB } from '../locales/id.js';
 
 interface VOCRegistryProps {
   user: User;
@@ -619,6 +619,7 @@ export default function VOCRegistry({
         { header: 'Nomor VOC', key: 'voc_number', width: 18 },
         { header: 'Jenis VOC', key: 'voc_type', width: 15 },
         { header: 'Tanggal Diterima', key: 'received_date', width: 18 },
+        { header: 'Jam Kejadian', key: 'incident_time', width: 12 },
         { header: 'Cabang / Branch', key: 'branch', width: 18 },
         { header: 'Sumber Pengaduan', key: 'source', width: 18 },
         { header: 'Nama Customer', key: 'customer', width: 25 },
@@ -690,6 +691,7 @@ export default function VOCRegistry({
           voc_number: t.voc_number || '',
           voc_type: t.voc_type || 'Komplain',
           received_date: t.received_date ? formatDate(t.received_date, true) : '',
+          incident_time: t.received_date ? formatTimeWIB(t.received_date) : '',
           branch: t.branch || '',
           source: t.source || '',
           customer: t.customer || '',
@@ -873,7 +875,7 @@ export default function VOCRegistry({
         <td className="px-5 py-2.5 text-center">
           <div className="h-5 bg-slate-100 rounded-full w-16 mx-auto"></div>
         </td>
-        <td className="px-5 py-2.5 text-right">
+        <td className="px-5 py-2.5 text-right sticky right-0 bg-slate-50 shadow-[-2px_0_0_0_#cbd5e1,-8px_0_12px_-3px_rgba(0,0,0,0.1)]">
           <div className="h-8 bg-slate-200 rounded-lg w-20 ml-auto"></div>
         </td>
       </tr>
@@ -973,7 +975,7 @@ export default function VOCRegistry({
                 <th className="px-5 py-3 text-center w-[110px]">Health Index</th>
                 <th className="px-5 py-3 w-[150px]">Assigned PIC</th>
                 <th className="px-4 py-3 text-center w-[120px]">Status</th>
-                <th className="px-5 py-3 text-right w-[150px]">Actions</th>
+                <th className="px-5 py-3 text-right w-[150px] sticky right-0 z-20 bg-slate-100 text-slate-700 shadow-[-2px_0_0_0_#94a3b8,-8px_0_12px_-3px_rgba(0,0,0,0.12)]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
@@ -1203,7 +1205,7 @@ export default function VOCRegistry({
                       </td>
 
                       {/* Column 9: Clear action buttons */}
-                      <td className="px-5 py-2 text-right whitespace-nowrap">
+                      <td className="px-5 py-2 text-right whitespace-nowrap sticky right-0 z-10 bg-slate-50 group-hover:bg-slate-100 shadow-[-2px_0_0_0_#cbd5e1,-8px_0_12px_-3px_rgba(0,0,0,0.1)]">
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                           {normalizedStatus === 'OPEN' || normalizedStatus === 'NEW' ? (
                             <>
