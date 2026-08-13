@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import {
   Printer, FileText, FileSpreadsheet, ArrowLeft, Clock, ShieldCheck,
   CheckCircle2, AlertOctagon, HelpCircle, User, Award, RefreshCw, UserCheck,
-  Circle, Loader2, BadgeCheck, Shield, ChevronDown, ChevronUp, Star, Activity, FileSpreadsheet as ExcelIcon
+  Circle, Loader2, BadgeCheck, Shield, ChevronDown, ChevronUp, Star, Activity, FileSpreadsheet as ExcelIcon,
+  Eye, ExternalLink, X, AlertCircle
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -26,6 +27,24 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
   const [submitting, setSubmitting] = useState(false);
   const [isTimelineExpanded, setIsTimelineExpanded] = useState(true);
   const [masterUsersList, setMasterUsersList] = useState<any[]>([]);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [imageLoadError, setImageLoadError] = useState(false);
+
+  const formatAttachmentUrl = (rawUrl?: string): string => {
+    if (!rawUrl) return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('/uploads/')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('uploads/')) {
+      return '/' + trimmed;
+    }
+    return `/uploads/${trimmed}`;
+  };
 
   React.useEffect(() => {
     fetch('/api/sheets/MASTER_USER')
@@ -970,40 +989,47 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
               {ticket.attachment_url ? (
                 <div className="p-3 bg-white rounded-xl border border-slate-200/60 flex items-center justify-between gap-3 shadow-2xs max-w-md">
                   <div className="flex items-center gap-3 overflow-hidden">
-                    {ticket.attachment_url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) ? (
-                      <a href={ticket.attachment_url} target="_blank" rel="noreferrer" className="shrink-0 group relative block">
+                    {ticket.attachment_url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || ticket.attachment_url.startsWith('data:image') ? (
+                      <button
+                        type="button"
+                        onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                        className="shrink-0 group relative block cursor-pointer"
+                        title="Klik untuk memperbesar gambar"
+                      >
                         <img
-                          src={ticket.attachment_url}
+                          src={formatAttachmentUrl(ticket.attachment_url)}
                           alt="Lampiran"
                           referrerPolicy="no-referrer"
+                          onError={() => setImageLoadError(true)}
                           className="w-10 h-10 rounded-lg object-cover border border-slate-200 group-hover:opacity-85 transition-opacity"
                         />
-                      </a>
+                      </button>
                     ) : (
                       <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500 shrink-0">
                         <FileText className="w-5 h-5" />
                       </div>
                     )}
                     <div className="text-left overflow-hidden">
-                      <a
-                        href={ticket.attachment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs text-blue-600 font-bold hover:underline truncate block"
+                      <button
+                        type="button"
+                        onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                        className="text-xs text-blue-600 font-bold hover:underline truncate block text-left cursor-pointer"
                       >
                         {ticket.attachment_url.split('/').pop() || 'Lihat Lampiran'}
-                      </a>
+                      </button>
                       <span className="text-[10px] text-slate-400 block mt-0.5">Format: Dokumen / Gambar</span>
                     </div>
                   </div>
-                  <a
-                    href={ticket.attachment_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-lg border border-blue-100 transition-colors"
-                  >
-                    Buka File
-                  </a>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                      className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-lg border border-blue-100 transition-colors flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Preview
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="text-xs text-slate-400 font-semibold italic">—</div>
@@ -1569,6 +1595,94 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal Lightbox Preview Lampiran Bukti */}
+      {isPreviewOpen && ticket && ticket.attachment_url && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            {/* Header */}
+            <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="overflow-hidden">
+                  <h3 className="text-sm font-bold text-slate-800">Preview Lampiran Bukti VOC</h3>
+                  <p className="text-xs text-slate-500 font-mono truncate max-w-xs sm:max-w-md">
+                    {ticket.attachment_url.split('/').pop() || ticket.attachment_url}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPreviewOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors cursor-pointer shrink-0"
+                title="Tutup"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 overflow-y-auto flex-1 flex flex-col items-center justify-center bg-slate-950/5 min-h-[260px]">
+              {imageLoadError ? (
+                <div className="text-center p-6 bg-amber-50 border border-amber-200 rounded-xl max-w-md my-4 shadow-sm">
+                  <AlertCircle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
+                  <h4 className="text-sm font-bold text-amber-900 mb-1">File Fisik Belum Tersedia di Storage Server</h4>
+                  <p className="text-xs text-amber-800 leading-relaxed mb-3">
+                    Nama file terdaftar sebagai <code className="bg-amber-100/80 px-1.5 py-0.5 rounded font-mono font-bold text-amber-950">{ticket.attachment_url}</code>, namun file fisik belum tersimpan di folder penyimpanan server. Hal ini normal untuk data simulasi/populasi awal.
+                  </p>
+                  <p className="text-[11px] text-amber-700 italic bg-white/60 p-2 rounded-lg border border-amber-200/60">
+                    Tips: Anda dapat mengunggah file gambar/dokumen nyata melalui menu Edit / Revisi Tiket.
+                  </p>
+                </div>
+              ) : (ticket.attachment_url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || ticket.attachment_url.startsWith('data:image')) ? (
+                <div className="relative group max-w-full flex items-center justify-center">
+                  <img
+                    src={formatAttachmentUrl(ticket.attachment_url)}
+                    alt="Lampiran Bukti Full"
+                    onError={() => setImageLoadError(true)}
+                    className="max-h-[60vh] max-w-full rounded-xl object-contain shadow-lg border border-slate-200 bg-white"
+                  />
+                </div>
+              ) : (
+                <div className="w-full h-[55vh] flex flex-col items-center justify-center">
+                  <iframe
+                    src={formatAttachmentUrl(ticket.attachment_url)}
+                    title="Dokumen Preview"
+                    className="w-full h-full rounded-xl border border-slate-200 bg-white shadow-sm"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+              <span className="text-xs text-slate-500 font-medium">
+                Sistem Peninjau Lampiran Internal
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={formatAttachmentUrl(ticket.attachment_url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 flex items-center gap-1.5 transition-colors shadow-2xs"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka Tab Baru
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewOpen(false)}
+                  className="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

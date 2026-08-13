@@ -68,6 +68,22 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     feedback_comment: ''
   });
 
+  const formatAttachmentUrl = (rawUrl?: string): string => {
+    if (!rawUrl) return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('/uploads/')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('uploads/')) {
+      return '/' + trimmed;
+    }
+    return `/uploads/${trimmed}`;
+  };
+
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [approvals, setApprovals] = useState<any[]>([]);
 
@@ -1132,9 +1148,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                             <div className="flex items-center gap-3 overflow-hidden">
                               {/* Preview thumbnail or icon */}
                               {!(ticketData.attachment_url || '').toLowerCase().endsWith('.pdf') ? (
-                                <a href={ticketData.attachment_url} target="_blank" rel="noreferrer" className="shrink-0 group relative block">
+                                <a href={formatAttachmentUrl(ticketData.attachment_url)} target="_blank" rel="noreferrer" className="shrink-0 group relative block">
                                   <img
-                                    src={ticketData.attachment_url}
+                                    src={formatAttachmentUrl(ticketData.attachment_url)}
                                     alt="Preview"
                                     referrerPolicy="no-referrer"
                                     className="w-12 h-12 rounded-lg object-cover border border-slate-200 group-hover:opacity-85 transition-opacity"
@@ -1148,7 +1164,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                               <div className="text-left overflow-hidden">
                                 <span className="text-xs font-extrabold text-slate-400 uppercase tracking-wider block">File Terlampir</span>
                                 <a
-                                  href={ticketData.attachment_url}
+                                  href={formatAttachmentUrl(ticketData.attachment_url)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="text-xs text-blue-600 font-bold hover:underline truncate block"

@@ -548,13 +548,18 @@ export default function App() {
   // Loading state
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-8 gap-4 font-sans selection:bg-emerald-100">
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-8 gap-5 font-sans selection:bg-emerald-100">
         <div className="relative flex items-center justify-center">
-          <div className="w-12 h-12 rounded-full border-2 border-slate-100 border-t-emerald-600 animate-spin"></div>
-          <Truck className="w-5 h-5 text-emerald-600 absolute animate-pulse" />
+          <div className="w-16 h-16 rounded-full border-3 border-slate-100 border-t-amber-500 animate-spin"></div>
+          <img
+            src="/logo.png"
+            alt="DMS Logo"
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 object-contain absolute animate-pulse"
+          />
         </div>
         <div className="text-center space-y-1">
-          <span className="text-xs font-medium text-slate-800">{t.app.title} VOC Portal</span>
+          <span className="text-xs font-bold text-slate-800 tracking-wide">{t.app.title} VOC Portal</span>
           <p className="text-[11px] text-slate-400">{t.app.securingEnv}</p>
         </div>
       </div>
@@ -575,14 +580,19 @@ export default function App() {
           </div>
         )}
 
-        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200/60 shadow-xs overflow-hidden p-8 space-y-8">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200/60 shadow-md overflow-hidden p-8 space-y-8">
           {/* Logo Brand banner */}
-          <div className="text-center space-y-2.5">
-            <div className="w-11 h-11 bg-emerald-50 border border-emerald-100/80 text-emerald-600 rounded-xl flex items-center justify-center mx-auto shadow-xs">
-              <Truck className="w-5 h-5" />
+          <div className="text-center space-y-3">
+            <div className="p-3 bg-white rounded-2xl border border-slate-100 shadow-xs inline-block mx-auto">
+              <img
+                src="/logo.png"
+                alt="PT Duta Mitra Solusindo"
+                referrerPolicy="no-referrer"
+                className="h-16 md:h-20 w-auto object-contain mx-auto max-w-[280px]"
+              />
             </div>
             <div className="space-y-1">
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">{t.app.title}</h2>
+              <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">{t.app.title}</h2>
               <p className="text-xs text-slate-400 font-medium tracking-wide">{t.app.subtitle}</p>
             </div>
           </div>
@@ -661,13 +671,23 @@ export default function App() {
           {/* DMS Title logo & Collapse Toggle */}
           <div className={`flex items-center ${sidebarCollapsed ? 'justify-center flex-col gap-3' : 'justify-between'}`}>
             <div className="flex items-center gap-3 overflow-hidden">
-              <div className="w-10 h-10 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-xl flex items-center justify-center shadow-xs shrink-0" title={t.app.title}>
-                <Truck className="w-5 h-5" />
+              <div
+                className={`bg-white border border-slate-200/80 rounded-xl flex items-center justify-center shadow-xs shrink-0 transition-all ${
+                  sidebarCollapsed ? 'w-10 h-10 p-1.5' : 'h-11 px-2.5 min-w-[44px]'
+                }`}
+                title={t.app.title}
+              >
+                <img
+                  src="/logo.png"
+                  alt="PT Duta Mitra Solusindo Logo"
+                  referrerPolicy="no-referrer"
+                  className={`${sidebarCollapsed ? 'w-full h-full object-contain' : 'h-7 w-auto object-contain'}`}
+                />
               </div>
               {!sidebarCollapsed && (
-                <div className="animate-in fade-in duration-200 whitespace-nowrap">
-                  <h1 className="text-sm font-bold tracking-tight text-slate-900 leading-none">{t.app.title}</h1>
-                  <span className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">{t.app.enterprisePortal}</span>
+                <div className="animate-in fade-in duration-200 whitespace-nowrap min-w-0">
+                  <h1 className="text-xs font-extrabold tracking-tight text-slate-900 leading-tight truncate">{t.app.title}</h1>
+                  <span className="text-[9px] text-slate-400 font-bold tracking-wider uppercase block">{t.app.enterprisePortal}</span>
                 </div>
               )}
             </div>
@@ -769,13 +789,18 @@ export default function App() {
             <div className="space-y-6 p-5 overflow-y-auto">
               {/* Header inside mobile drawer */}
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-xl flex items-center justify-center shadow-xs shrink-0">
-                    <Truck className="w-5 h-5" />
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-10 px-2 bg-white border border-slate-200/80 rounded-xl flex items-center justify-center shadow-xs shrink-0">
+                    <img
+                      src="/logo.png"
+                      alt="DMS Logo"
+                      referrerPolicy="no-referrer"
+                      className="h-7 w-auto object-contain"
+                    />
                   </div>
-                  <div>
-                    <h1 className="text-sm font-bold tracking-tight text-slate-900 leading-none">{t.app.title}</h1>
-                    <span className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase">{t.app.enterprisePortal}</span>
+                  <div className="min-w-0">
+                    <h1 className="text-xs font-black tracking-tight text-slate-900 leading-tight truncate">{t.app.title}</h1>
+                    <span className="text-[9px] text-slate-400 font-bold tracking-wider uppercase block">{t.app.enterprisePortal}</span>
                   </div>
                 </div>
                 <button

@@ -117,10 +117,19 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
     return (
       <div className="min-h-screen bg-slate-50/50 flex flex-col items-center justify-center p-4">
         <div className="max-w-xl w-full bg-white rounded-3xl border border-slate-100 shadow-xl overflow-hidden animate-in fade-in zoom-in duration-300">
-          <div className="bg-blue-600 p-6 text-white text-center space-y-1.5">
-            <Truck className="w-8 h-8 mx-auto text-blue-200" />
-            <h2 className="text-lg font-black tracking-tight">DUTA MITRA SOLUSINDO</h2>
-            <p className="text-xs text-blue-100 font-semibold uppercase tracking-wider">Voice of Customer satisfaction Check</p>
+          <div className="bg-slate-900 p-6 text-white text-center space-y-2.5">
+            <div className="bg-white p-2.5 rounded-2xl shadow-sm inline-block mx-auto">
+              <img
+                src="/logo.png"
+                alt="PT Duta Mitra Solusindo"
+                referrerPolicy="no-referrer"
+                className="h-12 w-auto object-contain mx-auto"
+              />
+            </div>
+            <div>
+              <h2 className="text-base font-black tracking-tight text-white">DUTA MITRA SOLUSINDO</h2>
+              <p className="text-xs text-amber-400 font-semibold uppercase tracking-wider">Voice of Customer Satisfaction Survey</p>
+            </div>
           </div>
           <div className="p-8 space-y-4 text-center">
             <div className="w-16 h-16 mx-auto rounded-full bg-blue-50 text-blue-500 flex items-center justify-center font-bold text-2xl">
@@ -140,10 +149,19 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
     <div className="min-h-screen bg-slate-50/50 flex flex-col items-center justify-center p-4">
       <div className="max-w-xl w-full bg-white rounded-3xl border border-slate-100 shadow-xl overflow-hidden animate-in fade-in zoom-in duration-300">
         {/* Banner header */}
-        <div className="bg-blue-600 p-6 text-white text-center space-y-1.5">
-          <Truck className="w-8 h-8 mx-auto text-blue-200 animate-bounce" />
-          <h2 className="text-lg font-black tracking-tight">DUTA MITRA SOLUSINDO</h2>
-          <p className="text-xs text-blue-100 font-semibold uppercase tracking-wider">Voice of Customer satisfaction Check</p>
+        <div className="bg-slate-900 p-6 text-white text-center space-y-2.5">
+          <div className="bg-white p-2.5 rounded-2xl shadow-sm inline-block mx-auto">
+            <img
+              src="/logo.png"
+              alt="PT Duta Mitra Solusindo"
+              referrerPolicy="no-referrer"
+              className="h-12 w-auto object-contain mx-auto"
+            />
+          </div>
+          <div>
+            <h2 className="text-base font-black tracking-tight text-white">DUTA MITRA SOLUSINDO</h2>
+            <p className="text-xs text-amber-400 font-semibold uppercase tracking-wider">Voice of Customer Satisfaction Survey</p>
+          </div>
         </div>
 
         {/* Content body */}
