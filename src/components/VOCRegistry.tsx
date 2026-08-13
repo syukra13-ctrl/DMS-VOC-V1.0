@@ -2,7 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Edit3, Trash2, Shield, Eye, RefreshCw, Plus, AlertTriangle, X, Download,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Upload,
-  FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Circle, Loader2, CheckCircle2, BadgeCheck
+  FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Circle, Loader2, CheckCircle2, BadgeCheck,
+  Pin, PinOff
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { VOCTicket, User } from '../types.js';
@@ -54,6 +55,9 @@ export default function VOCRegistry({
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [jumpPageInput, setJumpPageInput] = useState('');
+
+  // Sticky Action column toggle (Mobile friendly)
+  const [enableStickyActions, setEnableStickyActions] = useState<boolean>(true);
 
   // Review Modal state
   const [reviewingTicket, setReviewingTicket] = useState<VOCTicket | null>(null);
@@ -928,6 +932,20 @@ export default function VOCRegistry({
             </button>
           )}
 
+          {/* Sticky Action Bar Pin Toggle */}
+          <button
+            onClick={() => setEnableStickyActions(!enableStickyActions)}
+            className={`p-2 rounded-lg border transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs ${
+              enableStickyActions
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+            }`}
+            title={enableStickyActions ? 'Kolom Akses Melayang (Sticky): AKTIF. Klik untuk menonaktifkan di mobile.' : 'Kolom Akses Melayang (Sticky): MATI. Klik untuk mengaktifkan.'}
+          >
+            {enableStickyActions ? <Pin className="w-3.5 h-3.5 text-emerald-600" /> : <PinOff className="w-3.5 h-3.5 text-slate-400" />}
+            <span className="hidden md:inline">{enableStickyActions ? 'Sticky Actions' : 'Actions Regular'}</span>
+          </button>
+
           {/* Sync / Refresh */}
           <button
             onClick={fetchTickets}
@@ -975,7 +993,11 @@ export default function VOCRegistry({
                 <th className="px-5 py-3 text-center w-[110px]">Health Index</th>
                 <th className="px-5 py-3 w-[150px]">Assigned PIC</th>
                 <th className="px-4 py-3 text-center w-[120px]">Status</th>
-                <th className="px-5 py-3 text-right w-[150px] sticky right-0 z-20 bg-slate-100 text-slate-700 shadow-[-2px_0_0_0_#94a3b8,-8px_0_12px_-3px_rgba(0,0,0,0.12)]">Actions</th>
+                <th className={`px-5 py-3 text-right w-[150px] bg-slate-100 text-slate-700 ${
+                  enableStickyActions
+                    ? 'md:sticky md:right-0 z-20 shadow-[-2px_0_0_0_#94a3b8,-8px_0_12px_-3px_rgba(0,0,0,0.12)]'
+                    : ''
+                }`}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
@@ -1205,7 +1227,11 @@ export default function VOCRegistry({
                       </td>
 
                       {/* Column 9: Clear action buttons */}
-                      <td className="px-5 py-2 text-right whitespace-nowrap sticky right-0 z-10 bg-slate-50 group-hover:bg-slate-100 shadow-[-2px_0_0_0_#cbd5e1,-8px_0_12px_-3px_rgba(0,0,0,0.1)]">
+                      <td className={`px-5 py-2 text-right whitespace-nowrap bg-slate-50 group-hover:bg-slate-100 ${
+                        enableStickyActions
+                          ? 'md:sticky md:right-0 z-10 shadow-[-2px_0_0_0_#cbd5e1,-8px_0_12px_-3px_rgba(0,0,0,0.1)]'
+                          : ''
+                      }`}>
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                           {normalizedStatus === 'OPEN' || normalizedStatus === 'NEW' ? (
                             <>
@@ -1253,7 +1279,7 @@ export default function VOCRegistry({
                                   title="Review VOC"
                                 >
                                   <Shield className="w-3.5 h-3.5" />
-                                  Review VOC
+                                  <span className="hidden sm:inline">Review VOC</span>
                                 </button>
                               )}
                               <button
@@ -1279,7 +1305,7 @@ export default function VOCRegistry({
                                 title="View Full Details"
                               >
                                 <Eye className="w-3.5 h-3.5" />
-                                View
+                                <span className="hidden sm:inline">View</span>
                               </button>
                               {canApprove && (
                                 <button
