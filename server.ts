@@ -5,7 +5,7 @@ import multer from 'multer';
 import crypto from 'crypto';
 import { exec, execSync } from 'child_process';
 import jwt from 'jsonwebtoken';
-import { del } from '@vercel/blob';
+import { del, get as getBlob } from '@vercel/blob';
 // @ts-ignore
 import { handleUpload } from '@vercel/blob/client';
 import {
@@ -1659,6 +1659,49 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
       try { fs.unlinkSync(req.file.path); } catch (e) {}
     }
     res.status(500).json({ success: false, message: err.message || 'Gagal mengunggah lampiran.' });
+  }
+});
+
+// Serve private Vercel Blob attachments through an authenticated proxy.
+// Private blob URLs are not directly fetchable by the browser — every read needs an auth token.
+// This route fetches the blob server-side (using BLOB_READ_WRITE_TOKEN) and streams it back,
+// so <img src> / <a href> in the UI can keep pointing at a normal same-origin URL.
+app.get('/api/attachments/proxy', requireAuth, async (req, res) => {
+  try {
+    const rawUrl = req.query.url as string;
+    if (!rawUrl) {
+      res.status(400).json({ success: false, message: 'Parameter url wajib diisi.' });
+      return;
+    }
+
+    let pathname: string;
+    try {
+      const parsed = new URL(rawUrl);
+      if (!parsed.hostname.endsWith('.private.blob.vercel-storage.com')) {
+        res.status(400).json({ success: false, message: 'URL bukan private blob storage yang valid.' });
+        return;
+      }
+      pathname = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+    } catch {
+      res.status(400).json({ success: false, message: 'URL tidak valid.' });
+      return;
+    }
+
+    const result = await getBlob(pathname, { access: 'private' } as any);
+    if (!result || (result as any).statusCode !== 200 || !(result as any).stream) {
+      res.status(404).json({ success: false, message: 'File tidak ditemukan di storage.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', (result as any).blob?.contentType || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+
+    const { Readable } = await import('node:stream');
+    Readable.fromWeb((result as any).stream as any).pipe(res);
+  } catch (err: any) {
+    console.error('Attachment proxy error:', err);
+    res.status(500).json({ success: false, message: 'Gagal mengambil lampiran dari storage.' });
   }
 });
 

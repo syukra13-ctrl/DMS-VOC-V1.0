@@ -72,6 +72,11 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     if (!rawUrl) return '';
     const trimmed = rawUrl.trim();
     if (!trimmed) return '';
+    // Private Vercel Blob URLs cannot be fetched directly by the browser (auth required).
+    // Route them through our authenticated proxy instead.
+    if (trimmed.includes('.private.blob.vercel-storage.com')) {
+      return `/api/attachments/proxy?url=${encodeURIComponent(trimmed)}`;
+    }
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
       return trimmed;
     }
