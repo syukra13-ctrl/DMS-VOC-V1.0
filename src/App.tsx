@@ -535,6 +535,15 @@ export default function App() {
 
   // Navigation controller helper
   const navigateTo = (route: string, ticketNum: string | null = null) => {
+    // Dashboard has no filter UI of its own — its KPI cards always reflect the
+    // full ticket list. If the user drilled in from a KPI card (which sets a
+    // status/vocType filter on globalFilters before jumping to Registry) and
+    // then navigates back to Dashboard, that leftover filter would silently
+    // narrow every KPI on the overview to 0. Reset it whenever Dashboard is
+    // (re)entered, regardless of how the user got there.
+    if (route === 'dashboard') {
+      setGlobalFilters(prev => ({ ...prev, status: 'ALL', vocType: 'ALL' }));
+    }
     setEditingTicketNumber(ticketNum);
     setCurrentRoute(route);
     setMobileMenuOpen(false);
