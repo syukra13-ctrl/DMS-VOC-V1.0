@@ -16,6 +16,7 @@ import GlobalFilterBar, { GlobalFilterState } from './components/GlobalFilterBar
 import Reporting from './components/Reporting.js';
 import VOCDetailView from './components/VOCDetailView.js';
 import MasterDataCenter from './components/MasterDataCenter.js';
+import companyLogo from './assets/images/company_logo_1786602426434.jpg';
 import { User, VOCTicket } from './types.js';
 import { t, formatDateTimeWIB } from './locales/id.js';
 import { hasPermission } from './utils/rbac.js';
@@ -561,7 +562,7 @@ export default function App() {
         <div className="relative flex items-center justify-center">
           <div className="w-16 h-16 rounded-full border-3 border-slate-100 border-t-amber-500 animate-spin"></div>
           <img
-            src="/logo.png"
+            src={companyLogo}
             alt="DMS Logo"
             referrerPolicy="no-referrer"
             className="w-8 h-8 object-contain absolute animate-pulse"
@@ -594,7 +595,7 @@ export default function App() {
           <div className="text-center space-y-3">
             <div className="p-3 bg-white rounded-2xl border border-slate-100 shadow-xs inline-block mx-auto">
               <img
-                src="/logo.png"
+                src={companyLogo}
                 alt="PT Duta Mitra Solusindo"
                 referrerPolicy="no-referrer"
                 className="h-16 md:h-20 w-auto object-contain mx-auto max-w-[280px]"
@@ -687,7 +688,7 @@ export default function App() {
                 title={t.app.title}
               >
                 <img
-                  src="/logo.png"
+                  src={companyLogo}
                   alt="PT Duta Mitra Solusindo Logo"
                   referrerPolicy="no-referrer"
                   className={`${sidebarCollapsed ? 'w-full h-full object-contain' : 'h-7 w-auto object-contain'}`}
@@ -801,7 +802,7 @@ export default function App() {
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-10 px-2 bg-white border border-slate-200/80 rounded-xl flex items-center justify-center shadow-xs shrink-0">
                     <img
-                      src="/logo.png"
+                      src={companyLogo}
                       alt="DMS Logo"
                       referrerPolicy="no-referrer"
                       className="h-7 w-auto object-contain"

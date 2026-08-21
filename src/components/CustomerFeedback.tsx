@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Star, Send, ShieldCheck, Heart, Truck, CheckCircle2, RefreshCw } from 'lucide-react';
 import { VOCTicket } from '../types.js';
 import { formatDate } from '../locales/id.js';
+import companyLogo from '../assets/images/company_logo_1786602426434.jpg';
 
 interface CustomerFeedbackProps {
   vocNumber: string;
@@ -120,7 +121,7 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
           <div className="bg-slate-900 p-6 text-white text-center space-y-2.5">
             <div className="bg-white p-2.5 rounded-2xl shadow-sm inline-block mx-auto">
               <img
-                src="/logo.png"
+                src={companyLogo}
                 alt="PT Duta Mitra Solusindo"
                 referrerPolicy="no-referrer"
                 className="h-12 w-auto object-contain mx-auto"
@@ -152,7 +153,7 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
         <div className="bg-slate-900 p-6 text-white text-center space-y-2.5">
           <div className="bg-white p-2.5 rounded-2xl shadow-sm inline-block mx-auto">
             <img
-              src="/logo.png"
+              src={companyLogo}
               alt="PT Duta Mitra Solusindo"
               referrerPolicy="no-referrer"
               className="h-12 w-auto object-contain mx-auto"
