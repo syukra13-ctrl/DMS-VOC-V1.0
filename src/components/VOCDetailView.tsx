@@ -3,7 +3,7 @@ import {
   Printer, FileText, FileSpreadsheet, ArrowLeft, Clock, ShieldCheck,
   CheckCircle2, AlertOctagon, HelpCircle, User, Award, RefreshCw, UserCheck,
   Circle, Loader2, BadgeCheck, Shield, ChevronDown, ChevronUp, Star, Activity, FileSpreadsheet as ExcelIcon,
-  Eye, ExternalLink, X, AlertCircle
+  Eye, ExternalLink, X, AlertCircle, Search, Wrench
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -1541,7 +1541,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4 animate-fade-in no-print overflow-y-auto">
           <form
             onSubmit={handleApprovalSubmit}
-            className="bg-white rounded-2xl md:rounded-3xl shadow-2xl border border-slate-200 max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-slide-up"
+            className="bg-white rounded-2xl md:rounded-3xl shadow-2xl border border-slate-200 max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-slide-up"
           >
             {/* Modal Header */}
             <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between shrink-0">
@@ -1573,8 +1573,8 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
 
             {/* Modal Body: 2 Panel Grid */}
             <div className="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto divide-y md:divide-y-0 md:divide-x divide-slate-200">
-              {/* Left Panel: 3 Dokumen Bukti Pratinjau (md:col-span-7) */}
-              <div className="md:col-span-7 p-5 bg-slate-50/40 flex flex-col space-y-3.5">
+              {/* Left Panel: 3 Dokumen Bukti Pratinjau (md:col-span-6) */}
+              <div className="md:col-span-6 p-5 bg-slate-50/40 flex flex-col space-y-3.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 text-blue-600" />
@@ -1736,31 +1736,114 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                 </div>
               </div>
 
-              {/* Right Panel: Keputusan & Evaluasi Reviewer (md:col-span-5) */}
-              <div className="md:col-span-5 p-5 bg-white flex flex-col justify-between space-y-4">
+              {/* Right Panel: Keputusan & Evaluasi Reviewer (md:col-span-6) */}
+              <div className="md:col-span-6 p-5 bg-white flex flex-col justify-between space-y-4">
                 <div className="space-y-3.5">
-                  {/* Summary Box */}
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-150 space-y-1.5 text-xs text-slate-600">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-medium">Customer:</span>
-                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{ticket.customer}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-medium">Pengemudi:</span>
-                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{ticket.driver_name || ticket.driver_id || '—'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-medium">Operation Lead:</span>
-                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{ticket.operation_lead || '—'}</span>
-                    </div>
-                    {ticket.corrective_action && (
-                      <div className="pt-1 border-t border-slate-200/60">
-                        <span className="text-slate-400 font-medium block text-[10px]">Tindakan Korektif (CAPA):</span>
-                        <p className="font-semibold text-slate-700 text-[11px] line-clamp-2 mt-0.5">
-                          {ticket.corrective_action}
-                        </p>
+                  {/* Executive Briefing Card */}
+                  <div className="bg-slate-50/90 rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs">
+                    {/* Header Context: Customer, Driver, OL & Badges */}
+                    <div className="p-3 bg-slate-100/80 border-b border-slate-200/80 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
+                          Ringkasan Penanganan & Resolusi OL
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {ticket.category && (
+                            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60">
+                              {ticket.category}
+                            </span>
+                          )}
+                          <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                            ticket.priority === 'HIGH'
+                              ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                              : 'bg-slate-200 text-slate-700 border border-slate-300/60'
+                          }`}>
+                            {ticket.priority || 'NORMAL'}
+                          </span>
+                        </div>
                       </div>
-                    )}
+
+                      <div className="grid grid-cols-3 gap-2 text-[11px] pt-0.5">
+                        <div className="min-w-0">
+                          <span className="text-[9px] text-slate-400 block font-medium">Customer</span>
+                          <span className="font-bold text-slate-800 truncate block" title={ticket.customer}>
+                            {ticket.customer}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[9px] text-slate-400 block font-medium">Pengemudi</span>
+                          <span className="font-bold text-slate-800 truncate block" title={ticket.driver_name || ticket.driver_id || '—'}>
+                            {ticket.driver_name || ticket.driver_id || '—'}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[9px] text-slate-400 block font-medium">Operation Lead</span>
+                          <span className="font-bold text-slate-800 truncate block" title={ticket.operation_lead || '—'}>
+                            {ticket.operation_lead || '—'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4 Strategic Key Points (Scannable for Reviewer) */}
+                    <div className="p-3 space-y-2.5 max-h-[220px] overflow-y-auto text-xs">
+                      {/* Poin 1: Kronologi Keluhan */}
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-800 uppercase tracking-wide">
+                          <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                          <span>1. Kronologi Keluhan Customer</span>
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-700 bg-white p-2.5 rounded-xl border border-amber-200/50 leading-relaxed shadow-2xs">
+                          {ticket.complaint_detail || <span className="text-slate-400 italic">— Belum diisi oleh OL —</span>}
+                        </div>
+                      </div>
+
+                      {/* Poin 2: Analisis Akar Masalah (Root Cause) */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-indigo-800 uppercase tracking-wide">
+                          <span className="flex items-center gap-1.5">
+                            <Search className="w-3 h-3 text-indigo-600 shrink-0" />
+                            <span>2. Analisis Akar Masalah (Root Cause)</span>
+                          </span>
+                          {ticket.root_cause_category && (
+                            <span className="text-[9px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/60 normal-case">
+                              {ticket.root_cause_category}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-700 bg-white p-2.5 rounded-xl border border-indigo-200/50 leading-relaxed shadow-2xs">
+                          {ticket.investigation_notes || <span className="text-slate-400 italic">— Belum diisi oleh OL —</span>}
+                        </div>
+                      </div>
+
+                      {/* Poin 3: Tindakan Korektif (CAPA) */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-blue-800 uppercase tracking-wide">
+                          <span className="flex items-center gap-1.5">
+                            <Wrench className="w-3 h-3 text-blue-600 shrink-0" />
+                            <span>3. Tindakan Korektif (CAPA)</span>
+                          </span>
+                          <span className="text-[9px] text-emerald-600 font-semibold normal-case">
+                            ✓ Cross-check Bukti di Panel Kiri
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-700 bg-white p-2.5 rounded-xl border border-blue-200/50 leading-relaxed shadow-2xs">
+                          {ticket.corrective_action || <span className="text-slate-400 italic">— Belum diisi oleh OL —</span>}
+                        </div>
+                      </div>
+
+                      {/* Poin 4: Tindakan Preventif & Kesepakatan Customer */}
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-800 uppercase tracking-wide">
+                          <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span>4. Tindakan Preventif & Kesepakatan Customer</span>
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-700 bg-white p-2.5 rounded-xl border border-emerald-200/50 leading-relaxed shadow-2xs">
+                          {ticket.preventive_action || ticket.solution || <span className="text-slate-400 italic">— Belum diisi oleh OL —</span>}
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Decision Selector */}
