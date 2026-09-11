@@ -237,6 +237,28 @@ export class PrismaRepository<T extends BaseRow> {
     }
   }
 
+  // Count rows directly from PostgreSQL
+  public async count(options?: { where?: any }): Promise<number> {
+    this.checkDatabaseConnection();
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      throw new Error('PostgreSQL Connection Error: Prisma Client could not be instantiated.');
+    }
+
+    try {
+      const cnt = await (prisma as any)[this.modelName].count({
+        where: {
+          deleted_at: null,
+          ...(options?.where || {})
+        }
+      });
+      return cnt;
+    } catch (err: any) {
+      Logger.error(`[PrismaRepository] count failed for ${this.tableName}:`, err);
+      throw new Error(`Database count error on ${this.tableName}: ${err.message}`);
+    }
+  }
+
   // Find single row by dynamic key
   public async findOne(key: string, value: any): Promise<T | null> {
     this.checkDatabaseConnection();

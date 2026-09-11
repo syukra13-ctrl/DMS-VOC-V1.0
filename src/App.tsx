@@ -298,7 +298,7 @@ export default function App() {
   const fetchTickets = async () => {
     setTicketsLoading(true);
     try {
-      const res = await fetch('/api/voc');
+      const res = await fetch('/api/voc?limit=1000');
       const contentType = res.headers.get('content-type') || '';
       const isJson = contentType.includes('application/json');
 
@@ -310,6 +310,14 @@ export default function App() {
         const json = await res.json();
         const data = json.success ? json.data : json;
         setTickets(data);
+
+        // Data integrity safeguard when database records exceed single batch fetch limit
+        if (json.pagination && json.pagination.totalRecords > json.pagination.limit) {
+          console.warn(
+            '[DATA INTEGRITY] Total VOC records exceed fetch limit — dashboard/notif data may be incomplete. Consider raising limit or implementing true pagination for this consumer.'
+          );
+        }
+
         if (user) {
           processTicketNotificationDiffs(data, user);
         }

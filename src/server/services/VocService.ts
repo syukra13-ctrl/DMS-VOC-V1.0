@@ -461,11 +461,11 @@ export class VocService {
     const processed = await this.getProcessedTickets(options);
     
     // Batch fetch other related records in one go
-    const allProgress = await repos.VOC_PROGRESS.findAll({ take: 500 });
-    const allApprovals = await repos.VOC_APPROVAL.findAll({ take: 500 });
-    const allFeedback = await repos.VOC_FEEDBACK.findAll({ take: 500 });
-    const slas = await repos.MASTER_SLA.findAll({ take: 100 });
-    const allUsers = await repos.MASTER_USER.findAll({ take: 1000 });
+    const allProgress = await repos.VOC_PROGRESS.findAll({ take: 5000 });
+    const allApprovals = await repos.VOC_APPROVAL.findAll({ take: 5000 });
+    const allFeedback = await repos.VOC_FEEDBACK.findAll({ take: 5000 });
+    const slas = await repos.MASTER_SLA.findAll({ take: 500 });
+    const allUsers = await repos.MASTER_USER.findAll({ take: 2000 });
 
     const userMap: Record<string, string> = {};
     (allUsers || []).forEach(u => {

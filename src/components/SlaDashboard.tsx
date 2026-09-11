@@ -54,13 +54,20 @@ export default function SlaDashboard({ user, onShowToast, onNavigate }: SlaDashb
   const loadData = async () => {
     setLoading(true);
     try {
-      const ticketsRes = await fetch('/api/voc');
+      const ticketsRes = await fetch('/api/voc?limit=1000');
       const slasRes = await fetch('/api/admin/sla');
       if (ticketsRes.ok && slasRes.ok) {
         const ticketsJson = await ticketsRes.json();
         const slasJson = await slasRes.json();
         setTickets(ticketsJson.success ? ticketsJson.data : ticketsJson);
         setSlas(slasJson.success ? slasJson.data : slasJson);
+
+        // Data integrity safeguard when database records exceed single batch fetch limit
+        if (ticketsJson.pagination && ticketsJson.pagination.totalRecords > ticketsJson.pagination.limit) {
+          console.warn(
+            '[DATA INTEGRITY] Total VOC records exceed fetch limit — dashboard/notif data may be incomplete. Consider raising limit or implementing true pagination for this consumer.'
+          );
+        }
       }
     } catch (err) {
       onShowToast('Error refreshing SLA intelligence data', 'error');

@@ -293,7 +293,7 @@ Sistem mengimplementasikan mesin kalkulasi SLA secara *real-time* yang terkonfig
 ### Rincian Perilaku Sinkronisasi:
 1. **Optimistic UI Updates**: Saat pengguna menyimpan tiket di `VOCWizard`, tiket pada state lokal React langsung diperbarui seketika agar antarmuka tidak mengalami *freeze* atau *loading delay*.
 2. **Window Focus Auto-Sync**: Saat tab browser kembali difokuskan oleh pengguna, aplikasi secara otomatis memeriksa apakah telah melewati *throttle* 30 detik. Jika ya, data terbaru diambil ulang dari backend (`/api/voc`).
-3. **In-Memory Master Cache**: Master data seperti cabang, pelanggan, kategori, dan driver dicache selama **60 detik**. Setiap ada operasi penambahan/pengeditan master data di `MasterDataCenter`, fungsi `masterCache.invalidate(table)` langsung dipanggil untuk menghapus entri cache terkait.
+3. **In-Memory Master Cache**: Master data seperti cabang, pelanggan, kategori, dan driver dicache selama **15 detik** (diturunkan dari 60s sebagai mitigasi arsitektur multi-instance Vercel Serverless). Setiap operasi penambahan/pengeditan master data di `MasterDataCenter` memanggil `masterCache.invalidate(table)` dengan pencatatan `INSTANCE_ID` unik di level INFO untuk audit observabilitas.
 4. **Resiliensi Database (Prisma Middleware)**:
    * Mengatur timeout maksimal **8 detik** per query untuk mencegah *hanging* request saat database dalam kondisi *sleep/cold start*.
    * Mengimplementasikan auto-retry otomatis hingga **3 kali** pada error koneksi jaringan (`P1001`, `P1002`, `ECONNRESET`, `ECONNREFUSED`).

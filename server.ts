@@ -1094,12 +1094,20 @@ app.get('/api/voc', requireAuth, async (req, res) => {
     }
 
     const processedTickets = await VocService.getProcessedTicketsWithDetails(queryOptions);
+    const totalRecords = await repos.VOC_HEADER.count({ where: queryOptions.where });
+    const totalPages = Math.ceil(totalRecords / limit) || 1;
 
-    Logger.info(`[VOC] GET /api/voc: Successfully fetched ${processedTickets.length} complete processed tickets on page ${page}.`);
+    Logger.info(`[VOC] GET /api/voc: Successfully fetched ${processedTickets.length} complete processed tickets on page ${page} of ${totalPages} (totalRecords: ${totalRecords}).`);
     res.json({
       success: true,
       message: 'Successfully loaded processed VOC tickets with on-the-fly SLA metrics.',
-      data: processedTickets
+      data: processedTickets,
+      pagination: {
+        page,
+        limit,
+        totalRecords,
+        totalPages
+      }
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message, errors: ['GET_VOC_ERROR'] });
