@@ -23,6 +23,8 @@ interface DashboardProps {
   onRefresh: () => void;
 }
 
+export type TrendPeriod = '1D' | '1W' | '1M' | '3M' | '6M' | 'YTD';
+
 export default function Dashboard({
   tickets,
   filteredTickets,
@@ -34,6 +36,7 @@ export default function Dashboard({
   onRefresh
 }: DashboardProps) {
   const [showSlaModal, setShowSlaModal] = useState(false);
+  const [trendPeriod, setTrendPeriod] = useState<TrendPeriod>('1M');
 
   // Calculate current month VOC metrics for the HERO card
   const monthStats = useMemo(() => {
@@ -316,46 +319,221 @@ export default function Dashboard({
       .slice(0, 5);
   }, [filteredTickets]);
 
-  // Compute daily trend for the last 30 days
-  const dailyTrendStats = useMemo(() => {
-    const dates: { label: string; dateStr: string; count: number }[] = [];
-    
-    let refDate = new Date();
+  // Compute trend stats based on selected period: 1D, 1W, 1M, 3M, 6M, YTD
+  const trendStats = useMemo(() => {
+    let anchor = new Date();
     filteredTickets.forEach(t => {
       if (t.received_date) {
         const d = new Date(t.received_date);
-        if (!isNaN(d.getTime()) && d > refDate) {
-          refDate = d;
+        if (!isNaN(d.getTime()) && d > anchor) {
+          anchor = d;
         }
       }
     });
 
-    const now = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
-    
-    for (let i = 29; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const dateStr = `${year}-${month}-${day}`;
-      
-      const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-      const label = `${d.getDate()} ${monthNames[d.getMonth()]}`;
-      dates.push({ label, dateStr, count: 0 });
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+    let data: { label: string; tooltipLabel: string; count: number; dateKey?: string }[] = [];
+    let periodTitle = "Trend Volume VOC Harian (30 Hari Terakhir)";
+    let periodSubtitle = "Melihat pergerakan laporan keluhan/saran masuk per hari";
+    let interval: number | 'preserveStartEnd' = 0;
+
+    if (trendPeriod === '1D') {
+      periodTitle = "Trend Volume VOC 24 Jam";
+      periodSubtitle = `Pergerakan tiket per jam (${anchor.getDate()} ${monthNames[anchor.getMonth()]} ${anchor.getFullYear()})`;
+      interval = 2; // Show every 3 hours on axis
+
+      const targetYear = anchor.getFullYear();
+      const targetMonth = anchor.getMonth();
+      const targetDate = anchor.getDate();
+
+      for (let h = 0; h < 24; h++) {
+        const hourStr = String(h).padStart(2, '0');
+        data.push({
+          label: `${hourStr}:00`,
+          tooltipLabel: `Jam ${hourStr}:00 - ${hourStr}:59 (${anchor.getDate()} ${monthNames[targetMonth]})`,
+          count: 0
+        });
+      }
+
+      filteredTickets.forEach(t => {
+        if (t.received_date) {
+          const d = new Date(t.received_date);
+          if (
+            !isNaN(d.getTime()) &&
+            d.getFullYear() === targetYear &&
+            d.getMonth() === targetMonth &&
+            d.getDate() === targetDate
+          ) {
+            const h = d.getHours();
+            if (data[h]) {
+              data[h].count++;
+            }
+          }
+        }
+      });
+    } else if (trendPeriod === '1W') {
+      periodTitle = "Trend Volume VOC Mingguan (7 Hari Terakhir)";
+      periodSubtitle = "Pergerakan volume tiket dalam 7 hari terakhir";
+      interval = 0; // Show all 7 days
+
+      const now = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const dateKey = `${y}-${m}-${day}`;
+        const dayName = dayNames[d.getDay()];
+        const label = `${dayName}, ${d.getDate()} ${monthNames[d.getMonth()]}`;
+        data.push({
+          label,
+          tooltipLabel: `${dayName}, ${d.getDate()} ${monthNames[d.getMonth()]} ${y}`,
+          dateKey,
+          count: 0
+        });
+      }
+
+      filteredTickets.forEach(t => {
+        if (t.received_date) {
+          const dateStr = t.received_date.substring(0, 10);
+          const found = data.find(item => item.dateKey === dateStr);
+          if (found) {
+            found.count++;
+          }
+        }
+      });
+    } else if (trendPeriod === '1M') {
+      periodTitle = "Trend Volume VOC Harian (30 Hari Terakhir)";
+      periodSubtitle = "Melihat pergerakan laporan keluhan/saran masuk per hari";
+      interval = 3; // Show every 4 days on axis
+
+      const now = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const dateKey = `${y}-${m}-${day}`;
+        const label = `${d.getDate()} ${monthNames[d.getMonth()]}`;
+        data.push({
+          label,
+          tooltipLabel: `${d.getDate()} ${monthNames[d.getMonth()]} ${y}`,
+          dateKey,
+          count: 0
+        });
+      }
+
+      filteredTickets.forEach(t => {
+        if (t.received_date) {
+          const dateStr = t.received_date.substring(0, 10);
+          const found = data.find(item => item.dateKey === dateStr);
+          if (found) {
+            found.count++;
+          }
+        }
+      });
+    } else if (trendPeriod === '3M') {
+      periodTitle = "Trend Volume VOC 3 Bulan Terakhir";
+      periodSubtitle = "Pergerakan tiket harian dalam 90 hari terakhir";
+      interval = 8; // Show roughly every 9-10 days on axis
+
+      const now = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+      for (let i = 89; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const dateKey = `${y}-${m}-${day}`;
+        const label = `${d.getDate()} ${monthNames[d.getMonth()]}`;
+        data.push({
+          label,
+          tooltipLabel: `${d.getDate()} ${monthNames[d.getMonth()]} ${y}`,
+          dateKey,
+          count: 0
+        });
+      }
+
+      filteredTickets.forEach(t => {
+        if (t.received_date) {
+          const dateStr = t.received_date.substring(0, 10);
+          const found = data.find(item => item.dateKey === dateStr);
+          if (found) {
+            found.count++;
+          }
+        }
+      });
+    } else if (trendPeriod === '6M') {
+      periodTitle = "Trend Volume VOC 6 Bulan Terakhir";
+      periodSubtitle = "Agregasi volume tiket per bulan dalam 6 bulan terakhir";
+      interval = 0; // Show all 6 months
+
+      const currentMonth = anchor.getMonth();
+      const currentYear = anchor.getFullYear();
+
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(currentYear, currentMonth - i, 1);
+        const y = d.getFullYear();
+        const m = d.getMonth();
+        const monthKey = `${y}-${String(m + 1).padStart(2, '0')}`;
+        const label = `${monthNames[m]} ${y}`;
+        data.push({
+          label,
+          tooltipLabel: `Bulan ${monthNames[m]} ${y}`,
+          dateKey: monthKey,
+          count: 0
+        });
+      }
+
+      filteredTickets.forEach(t => {
+        if (t.received_date) {
+          const monthKey = t.received_date.substring(0, 7);
+          const found = data.find(item => item.dateKey === monthKey);
+          if (found) {
+            found.count++;
+          }
+        }
+      });
+    } else if (trendPeriod === 'YTD') {
+      const currentYear = anchor.getFullYear();
+      const currentMonth = anchor.getMonth();
+      periodTitle = `Trend Volume VOC Year-to-Date (${currentYear})`;
+      periodSubtitle = `Akumulasi bulanan dari Januari hingga saat ini (${currentYear})`;
+      interval = 0; // Show all months up to current month
+
+      for (let m = 0; m <= currentMonth; m++) {
+        const monthKey = `${currentYear}-${String(m + 1).padStart(2, '0')}`;
+        const label = `${monthNames[m]} ${currentYear}`;
+        data.push({
+          label,
+          tooltipLabel: `Bulan ${monthNames[m]} ${currentYear}`,
+          dateKey: monthKey,
+          count: 0
+        });
+      }
+
+      filteredTickets.forEach(t => {
+        if (t.received_date) {
+          const monthKey = t.received_date.substring(0, 7);
+          const found = data.find(item => item.dateKey === monthKey);
+          if (found) {
+            found.count++;
+          }
+        }
+      });
     }
 
-    filteredTickets.forEach(t => {
-      if (t.received_date) {
-        const ticketDateStr = t.received_date.substring(0, 10);
-        const found = dates.find(d => d.dateStr === ticketDateStr);
-        if (found) {
-          found.count++;
-        }
-      }
-    });
+    const totalInPeriod = data.reduce((acc, curr) => acc + curr.count, 0);
 
-    return dates;
-  }, [filteredTickets]);
+    return {
+      data,
+      periodTitle,
+      periodSubtitle,
+      interval,
+      totalInPeriod
+    };
+  }, [filteredTickets, trendPeriod]);
 
   const handleKpiClick = (statusFilterValue: string, vocTypeFilterValue?: string) => {
     if (statusFilterValue === 'ALL') {
@@ -644,18 +822,43 @@ export default function Dashboard({
 
       {/* LINE CHART: Daily Trend of VOC Volume */}
       <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs">
-        <div className="flex justify-between items-center mb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
           <div>
             <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-emerald-600" />
-              Trend Volume VOC Harian (30 Hari Terakhir)
+              {trendStats.periodTitle}
             </h3>
-            <p className="text-[10px] text-slate-400 mt-0.5">Melihat pergerakan laporan keluhan/saran masuk secara real-time</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">{trendStats.periodSubtitle}</p>
           </div>
-          <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-md font-semibold border border-emerald-200/50">
-            Total {filteredTickets.length} tiket terdata
-          </span>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Pill Filter Buttons: 1D, 1W, 1M, 3M, 6M, YTD */}
+            <div className="inline-flex p-0.5 bg-slate-100 rounded-lg border border-slate-200/70 shadow-2xs">
+              {(['1D', '1W', '1M', '3M', '6M', 'YTD'] as TrendPeriod[]).map((period) => {
+                const isActive = trendPeriod === period;
+                return (
+                  <button
+                    key={period}
+                    type="button"
+                    onClick={() => setTrendPeriod(period)}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
+                      isActive
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                    }`}
+                  >
+                    {period}
+                  </button>
+                );
+              })}
+            </div>
+
+            <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-md font-semibold border border-emerald-200/50 whitespace-nowrap">
+              Total {trendStats.totalInPeriod} tiket
+            </span>
+          </div>
         </div>
+
         <div className="h-[200px] w-full">
           {filteredTickets.length === 0 ? (
             <div className="h-full flex items-center justify-center text-xs text-slate-400 italic">
@@ -663,16 +866,37 @@ export default function Dashboard({
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={dailyTrendStats} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <LineChart data={trendStats.data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: '#94A3B8', fontSize: 9 }} />
+                <XAxis 
+                  dataKey="label" 
+                  tickLine={false} 
+                  axisLine={false} 
+                  tick={{ fill: '#94A3B8', fontSize: 9 }} 
+                  interval={trendStats.interval}
+                />
                 <YAxis tickLine={false} axisLine={false} tick={{ fill: '#94A3B8', fontSize: 9 }} allowDecimals={false} />
                 <ReChartsTooltip 
                   contentStyle={{ backgroundColor: '#1E293B', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '11px' }} 
                   labelStyle={{ fontWeight: 'bold', fontSize: '10px', color: '#94A3B8' }}
                   itemStyle={{ fontSize: '11px', color: '#fff' }}
+                  formatter={(value: any) => [`${value} Tiket`, 'Tiket Masuk']}
+                  labelFormatter={(_label: string, payload: any) => {
+                    if (payload && payload[0] && payload[0].payload && payload[0].payload.tooltipLabel) {
+                      return payload[0].payload.tooltipLabel;
+                    }
+                    return _label;
+                  }}
                 />
-                <Line type="monotone" dataKey="count" name="Tiket Baru" stroke="#059669" strokeWidth={2.5} dot={{ r: 3, strokeWidth: 1 }} activeDot={{ r: 5 }} />
+                <Line 
+                  type="monotone" 
+                  dataKey="count" 
+                  name="Tiket Baru" 
+                  stroke="#059669" 
+                  strokeWidth={2.5} 
+                  dot={trendStats.data.length > 31 ? false : { r: 3, strokeWidth: 1 }} 
+                  activeDot={{ r: 5 }} 
+                />
               </LineChart>
             </ResponsiveContainer>
           )}
