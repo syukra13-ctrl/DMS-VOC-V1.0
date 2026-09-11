@@ -242,9 +242,11 @@ Sistem mengelola **19 model entitas** yang saling terintegrasi:
 
 > [!TIP]
 > Rincian teknis mendalam mengenai mapping controller, Prisma service, dan tabel terkait tersedia di:
-> * [**ALUR_DAN_STRUKTUR_TEKNIS_VOC.md**](file:///d:/Syukra/Antigravity/remix-dms_voc-final%20(14)/ALUR_DAN_STRUKTUR_TEKNIS_VOC.md) — Panduan Alur VOC & Struktur Teknis End-to-End
-> * [**MATRIKS_HAK_AKSES_PER_PERAN.md**](file:///d:/Syukra/Antigravity/remix-dms_voc-final%20(14)/MATRIKS_HAK_AKSES_PER_PERAN.md) — Matriks Perbandingan Hak Akses per Peran (RBAC)
-> * [**MATRIKS_HEALTH_SCORE.md**](file:///d:/Syukra/Antigravity/remix-dms_voc-final%20(14)/MATRIKS_HEALTH_SCORE.md) — Algoritma & Matriks Skor Kesehatan Tiket
+> * [**ALUR_DAN_STRUKTUR_TEKNIS_VOC.md**](./ALUR_DAN_STRUKTUR_TEKNIS_VOC.md) — Panduan Alur VOC & Struktur Teknis End-to-End
+> * [**MATRIKS_HAK_AKSES_PER_PERAN.md**](./MATRIKS_HAK_AKSES_PER_PERAN.md) — Matriks Perbandingan Hak Akses per Peran (RBAC)
+> * [**MATRIKS_HEALTH_SCORE.md**](./MATRIKS_HEALTH_SCORE.md) — Algoritma & Matriks Skor Kesehatan Tiket
+> * [**EXCEL_EXPORT_GUIDE.md**](./EXCEL_EXPORT_GUIDE.md) — Panduan Standard Ekspor Excel Eksekutif
+> * [**TECH_STACK_AND_BLUEPRINT_GUIDE.md**](./TECH_STACK_AND_BLUEPRINT_GUIDE.md) — Blueprint & Konvensi Arsitektur Teknis
 
 ---
 

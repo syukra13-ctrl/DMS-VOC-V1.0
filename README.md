@@ -52,6 +52,25 @@ Follow these steps to establish Google Sheets as your operational database:
 
 ---
 
+## 📚 Dokumentasi Proyek (`docs/`)
+
+Seluruh dokumentasi teknis, arsitektur, dan panduan operasional dikelompokkan secara rapi di dalam direktori [`docs/`](./docs):
+
+| Dokumen | Deskripsi | Audiens / Target |
+| :--- | :--- | :--- |
+| 📘 [**ALUR_DAN_STRUKTUR_TEKNIS_VOC.md**](./docs/ALUR_DAN_STRUKTUR_TEKNIS_VOC.md) | Panduan Alur VOC & Pemetaan Teknis End-to-End (Frontend, Controller, Service, DB) | Developer & Tech Lead |
+| 🏛️ [**ARCHITECTURE.md**](./docs/ARCHITECTURE.md) | Arsitektur Master Sistem, Lifecycle Tiket, SLA Engine, dan Desain Tingkat Tinggi | Developer & System Architect |
+| 🛡️ [**MATRIKS_HAK_AKSES_PER_PERAN.md**](./docs/MATRIKS_HAK_AKSES_PER_PERAN.md) | Matriks Granular RBAC per Role & Step (Admin, Section Head, OL, Driver Coordinator) | Product Owner, Dev, & QA |
+| 📊 [**MATRIKS_HEALTH_SCORE.md**](./docs/MATRIKS_HEALTH_SCORE.md) | Algoritma & Formula Skor Kesehatan Tiket (Base 100%, Penalti, Bonus) | Business Analyst & Dev |
+| 📗 [**EXCEL_EXPORT_GUIDE.md**](./docs/EXCEL_EXPORT_GUIDE.md) | Standar Formatting & Desain Ekspor Excel Eksekutif sekelas Audit SAP/KPMG | Reporting & Dev |
+| 🛠️ [**TECH_STACK_AND_BLUEPRINT_GUIDE.md**](./docs/TECH_STACK_AND_BLUEPRINT_GUIDE.md) | Blueprint Arsitektur Teknis, Panduan Integrasi, dan Konvensi Kode | Developer |
+| 👥 [**USER_GUIDE.md**](./docs/USER_GUIDE.md) | Panduan Operasional Pengguna Lapangan (Step 1 s/d Step 3 & Feedback) | Operation Lead & Koordinator |
+| 🔑 [**ADMIN_GUIDE.md**](./docs/ADMIN_GUIDE.md) | Panduan Administrasi Sistem, Konfigurasi Pengguna, dan Master Data | System Administrator |
+| 🔌 [**API_DOCUMENTATION.md**](./docs/API_DOCUMENTATION.md) | Dokumentasi Endpoint REST API & Kontrak Data | Frontend/Backend Engineer |
+| 📜 [**CHANGELOG.md**](./docs/CHANGELOG.md) | Catatan Riwayat Rilis dan Riwayat Iterasi Pengembangan | Tim Teknis |
+
+---
+
 ## 🚀 Execution & Production Build
 
 Scripts are managed in `package.json`:
@@ -72,6 +91,12 @@ npm run build
 Directly launch the production-ready compiled full-stack server:
 ```bash
 npm run start
+```
+
+### Backup Project (Zip)
+Package entire codebase, schemas, scripts, docs, and configurations into `project_backup.zip`:
+```bash
+npm run zip
 ```
 
 ---

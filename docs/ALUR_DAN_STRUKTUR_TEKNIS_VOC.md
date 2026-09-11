@@ -18,12 +18,16 @@
 
 | Nama File Dokumentasi | Lokasi | Status & Kondisi Terkini |
 | :--- | :--- | :--- |
-| **`ALUR_DAN_STRUKTUR_TEKNIS_VOC.md`** | Root Workspace | 🟢 **Terbaru (Aktif)** — Memetakan alur bisnis lengkap langsung ke baris kode, controller, service, dan skema database. |
-| **`architecture.md`** | Root Workspace | 🟢 **Terupdate** — Dokumen master arsitektur sistem (Section 7 & 8 memuat ringkasan SLA dan alur sistem). |
-| **`MATRIKS_HAK_AKSES_PER_PERAN.md`** | Root Workspace | 🟢 **Terbaru** — Berisi matriks RBAC granular untuk setiap peran di setiap step alur VOC. |
-| **`MATRIKS_HEALTH_SCORE.md`** | Root Workspace | 🟢 **Terbaru** — Berisi algoritma perhitungan skor kesehatan tiket (Base 100%, penalti, dan bonus). |
-| **`API_DOCUMENTATION.md`** | Root Workspace | 🟡 **Legacy Reference** — Berisi spesifikasi REST API awal (perlu penyesuaian endpoint Prisma terbaru). |
-| **`USER_GUIDE.md`** | Root Workspace | 🟢 **Stabil** — Panduan operasional langkah demi langkah untuk operator lapangan. |
+| **`ALUR_DAN_STRUKTUR_TEKNIS_VOC.md`** | `docs/` | 🟢 **Terbaru (Aktif)** — Memetakan alur bisnis lengkap langsung ke baris kode, controller, service, dan skema database. |
+| **`ARCHITECTURE.md`** | `docs/` | 🟢 **Terupdate** — Dokumen master arsitektur sistem (Section 7 & 8 memuat ringkasan SLA dan alur sistem). |
+| **`MATRIKS_HAK_AKSES_PER_PERAN.md`** | `docs/` | 🟢 **Terbaru** — Berisi matriks RBAC granular untuk setiap peran di setiap step alur VOC. |
+| **`MATRIKS_HEALTH_SCORE.md`** | `docs/` | 🟢 **Terbaru** — Berisi algoritma perhitungan skor kesehatan tiket (Base 100%, penalti, dan bonus). |
+| **`EXCEL_EXPORT_GUIDE.md`** | `docs/` | 🟢 **Terbaru** — Panduan formatting & standar ekspor Excel eksekutif sekelas audit SAP/KPMG. |
+| **`TECH_STACK_AND_BLUEPRINT_GUIDE.md`** | `docs/` | 🟢 **Terbaru** — Blueprint arsitektur teknis dan panduan integrasi sistem. |
+| **`API_DOCUMENTATION.md`** | `docs/` | 🟡 **Legacy Reference** — Berisi spesifikasi REST API awal (perlu penyesuaian endpoint Prisma terbaru). |
+| **`USER_GUIDE.md`** | `docs/` | 🟢 **Stabil** — Panduan operasional langkah demi langkah untuk operator lapangan. |
+| **`ADMIN_GUIDE.md`** | `docs/` | 🟢 **Stabil** — Panduan konfigurasi peran, hak akses, dan administrasi database. |
+| **`CHANGELOG.md`** | `docs/` | 🟢 **Historis** — Riwayat iterasi dan catatan rilis fitur platform. |
 
 ---
 
