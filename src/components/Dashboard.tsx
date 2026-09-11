@@ -683,92 +683,112 @@ export default function Dashboard({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
         {/* DONUT CHART: VOC berdasarkan Jenis */}
         <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3 mb-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
               <TrendingUp className="w-4 h-4 text-emerald-600" />
               VOC Berdasarkan Jenis
             </h3>
-            
-            {/* Custom Interactive Percentages Grid */}
-            <div className="grid grid-cols-2 gap-2 text-xs font-medium mb-4">
+            <span className="text-[11px] font-semibold text-slate-400">
+              Total {totalVocTypeCount} Tiket
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center flex-1">
+            {/* Donut Chart with Center KPI Total */}
+            <div className="sm:col-span-6 h-[175px] relative flex items-center justify-center">
+              {totalVocTypeCount === 0 ? (
+                <div className="relative w-[130px] h-[130px] flex items-center justify-center">
+                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="35" fill="none" stroke="#F1F5F9" strokeWidth="16" />
+                  </svg>
+                  <span className="absolute text-xs text-slate-400 font-medium italic text-center px-2">
+                    Belum ada data
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={vocTypeStats}
+                        innerRadius={50}
+                        outerRadius={72}
+                        paddingAngle={activeVocTypeItems.length === 1 ? 0 : 3}
+                        dataKey="value"
+                      >
+                        {vocTypeStats.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <ReChartsTooltip 
+                        contentStyle={{ backgroundColor: '#1E293B', borderRadius: '10px', border: 'none', color: '#fff', fontSize: '11px' }}
+                        itemStyle={{ fontSize: '11px', color: '#fff' }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  {/* Centered KPI total badge */}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span className="text-2xl font-black text-slate-800 tracking-tight leading-none">{totalVocTypeCount}</span>
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-1">Total VOC</span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Clean, Sleek Legend List */}
+            <div className="sm:col-span-6 space-y-2">
               {vocTypeStats.map((item, idx) => {
-                const colors = ['#EF4444', '#10B981', '#F59E0B', '#3B82F6'];
                 const textColors = ['text-rose-600', 'text-emerald-600', 'text-amber-600', 'text-blue-600'];
-                const bgColors = ['bg-rose-50/70 border-rose-100', 'bg-emerald-50/70 border-emerald-100', 'bg-amber-50/70 border-amber-100', 'bg-blue-50/70 border-blue-100'];
+                const bgDots = ['bg-rose-500', 'bg-emerald-500', 'bg-amber-500', 'bg-blue-500'];
+                const borderLight = ['border-rose-100/70', 'border-emerald-100/70', 'border-amber-100/70', 'border-blue-100/70'];
                 return (
-                  <div key={item.name} className={`flex items-center justify-between p-2 rounded-xl border ${bgColors[idx]}`}>
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: colors[idx] }} />
-                      <span className="text-slate-600 text-[11px] font-semibold">{item.name}</span>
+                  <div key={item.name} className={`flex items-center justify-between p-2 rounded-lg bg-slate-50/70 border ${borderLight[idx]} transition-all`}>
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${bgDots[idx]}`} />
+                      <span className="text-slate-700 text-xs font-semibold">{item.name}</span>
                     </div>
-                    <span className={`text-[11px] font-bold ${textColors[idx]}`}>{item.value} ({item.percentage}%)</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-xs font-bold ${textColors[idx]}`}>{item.value}</span>
+                      <span className="text-[10px] font-medium text-slate-400">({item.percentage}%)</span>
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
-
-          <div className="h-[200px] w-full flex items-center justify-center relative">
-            {totalVocTypeCount === 0 ? (
-              <div className="relative w-[150px] h-[150px] flex items-center justify-center">
-                {/* Clean placeholder gray ring when 0 data */}
-                <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                  <circle cx="50" cy="50" r="35" fill="none" stroke="#F1F5F9" strokeWidth="16" />
-                </svg>
-                <span className="absolute text-xs text-slate-400 font-medium italic text-center px-2">
-                  Belum ada data
-                </span>
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={vocTypeStats}
-                    innerRadius={55}
-                    outerRadius={80}
-                    paddingAngle={activeVocTypeItems.length === 1 ? 0 : 3}
-                    dataKey="value"
-                  >
-                    {vocTypeStats.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <ReChartsTooltip 
-                    contentStyle={{ backgroundColor: '#1E293B', borderRadius: '10px', border: 'none', color: '#fff', fontSize: '11px' }}
-                    itemStyle={{ fontSize: '11px', color: '#fff' }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </div>
         </div>
 
         {/* BAR CHART: VOC per Cabang */}
         <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3 mb-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-emerald-600" />
               VOC per Cabang (Tertinggi)
             </h3>
+            <span className="text-[11px] font-semibold text-slate-400">
+              Top 5 Cabang
+            </span>
           </div>
           
-          <div className="h-[240px] w-full mt-2">
+          <div className="h-[175px] w-full mt-1">
             {branchStats.length === 0 ? (
               <div className="h-full flex items-center justify-center text-xs text-slate-400 italic">
                 Tidak ada data cabang
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={branchStats} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                <BarChart data={branchStats} margin={{ top: 14, right: 10, left: -25, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#64748B', fontSize: 10 }} />
-                  <YAxis tickLine={false} axisLine={false} tick={{ fill: '#64748B', fontSize: 10 }} allowDecimals={false} />
+                  <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#64748B', fontSize: 10, fontWeight: 600 }} />
+                  <YAxis tickLine={false} axisLine={false} tick={{ fill: '#94A3B8', fontSize: 10 }} allowDecimals={false} />
                   <ReChartsTooltip 
                     cursor={{ fill: '#F8FAFC' }}
                     contentStyle={{ backgroundColor: '#1E293B', borderRadius: '10px', border: 'none', color: '#fff', fontSize: '11px' }}
                     itemStyle={{ fontSize: '11px', color: '#fff' }}
                   />
-                  <Bar dataKey="value" name="Jumlah Tiket" fill="#10B981" radius={[5, 5, 0, 0]} />
+                  <Bar dataKey="value" name="Jumlah Tiket" fill="#10B981" radius={[4, 4, 0, 0]} barSize={22}>
+                    <LabelList dataKey="value" position="top" fill="#475569" fontSize={10} fontWeight={700} offset={4} />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -789,24 +809,24 @@ export default function Dashboard({
         </div>
 
         {operationLeadStats.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-400 italic">
+          <div className="py-8 text-center text-xs text-slate-400 italic">
             Tidak ada data Operation Lead dalam filter saat ini.
           </div>
         ) : (
           <div className="w-full overflow-x-auto">
-            <div style={{ height: `${Math.max(500, operationLeadStats.length * 36)}px`, minWidth: '450px' }} className="w-full">
+            <div style={{ height: `${Math.min(260, Math.max(100, operationLeadStats.length * 36))}px`, minWidth: '450px' }} className="w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   layout="vertical"
                   data={operationLeadStats}
-                  margin={{ top: 10, right: 40, left: 20, bottom: 10 }}
+                  margin={{ top: 6, right: 35, left: 10, bottom: 6 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#F1F5F9" />
                   <XAxis
                     type="number"
                     tickLine={false}
                     axisLine={false}
-                    tick={{ fill: '#64748B', fontSize: 10 }}
+                    tick={{ fill: '#94A3B8', fontSize: 10 }}
                     allowDecimals={false}
                   />
                   <YAxis
@@ -838,8 +858,8 @@ export default function Dashboard({
                       return null;
                     }}
                   />
-                  <Bar dataKey="count" name="Jumlah Tiket" fill="#6366F1" radius={[0, 6, 6, 0]} barSize={18}>
-                    <LabelList dataKey="count" position="right" fill="#475569" fontSize={11} fontWeight={700} offset={10} />
+                  <Bar dataKey="count" name="Jumlah Tiket" fill="#6366F1" radius={[0, 4, 4, 0]} barSize={16}>
+                    <LabelList dataKey="count" position="right" fill="#475569" fontSize={11} fontWeight={700} offset={8} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -852,55 +872,107 @@ export default function Dashboard({
       {/* 1 & 2. TOP CUSTOMER & TOP DRIVER TERBANYAK KOMPLAIN (Sejajar 2 Kolom) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
         {/* 1. TOP CUSTOMER (Posisi Pertama, Kiri) */}
-        <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs space-y-3 flex flex-col">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3">
-            <User className="w-4 h-4 text-emerald-600" />
-            Top Customer (Semua Jenis VOC)
-          </h3>
-          <div className="space-y-3 flex-1">
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs flex flex-col">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <User className="w-4 h-4 text-emerald-600" />
+              Top Customer (Semua Jenis VOC)
+            </h3>
+            <span className="text-[11px] font-semibold text-slate-400">
+              5 Teratas
+            </span>
+          </div>
+
+          <div className="divide-y divide-slate-100 flex-1">
             {topCustomers.length === 0 ? (
-              <p className="text-xs text-slate-400 py-10 text-center italic">Tidak ada customer terdata saat ini.</p>
+              <p className="text-xs text-slate-400 py-8 text-center italic">Tidak ada customer terdata saat ini.</p>
             ) : (
-              topCustomers.map((item, idx) => (
-                <div key={item.name} className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-slate-100/50 transition-colors gap-3">
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span className="w-6.5 h-6.5 flex items-center justify-center bg-emerald-50 border border-emerald-100 text-emerald-600 text-xs font-bold rounded-lg shrink-0">
-                      #{idx + 1}
+              topCustomers.map((item, idx) => {
+                const maxCount = Math.max(...topCustomers.map(c => c.count), 1);
+                const percent = Math.round((item.count / maxCount) * 100);
+                return (
+                  <div key={item.name} className="py-2.5 px-1.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 rounded-lg transition-colors group">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className={`w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-md shrink-0 ${
+                        idx === 0 ? 'bg-emerald-600 text-white shadow-xs' :
+                        idx === 1 ? 'bg-emerald-100 text-emerald-800 font-semibold' :
+                        'bg-slate-100 text-slate-600 font-medium'
+                      }`}>
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-semibold text-slate-800 truncate block" title={item.name}>
+                            {item.name}
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                            style={{ width: `${percent}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100/80 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">
+                      {item.count} <span className="text-[10px] font-medium text-emerald-600">Tiket</span>
                     </span>
-                    <span className="text-xs font-bold text-slate-800 whitespace-nowrap min-w-0">{item.name}</span>
                   </div>
-                  <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap">
-                    {item.count} Tiket
-                  </span>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
 
         {/* 2. TOP DRIVER TERBANYAK KOMPLAIN (Posisi Kedua, Kanan) */}
-        <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs space-y-3 flex flex-col">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3">
-            <Truck className="w-4 h-4 text-rose-600" />
-            TOP DRIVER TERBANYAK KOMPLAIN
-          </h3>
-          <div className="space-y-3 flex-1">
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs flex flex-col">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <Truck className="w-4 h-4 text-rose-600" />
+              Top Driver Terbanyak Komplain
+            </h3>
+            <span className="text-[11px] font-semibold text-slate-400">
+              5 Teratas
+            </span>
+          </div>
+
+          <div className="divide-y divide-slate-100 flex-1">
             {topDrivers.length === 0 ? (
-              <p className="text-xs text-slate-400 py-10 text-center italic">Tidak ada driver dengan tiket Komplain saat ini.</p>
+              <p className="text-xs text-slate-400 py-8 text-center italic">Tidak ada driver dengan tiket Komplain saat ini.</p>
             ) : (
-              topDrivers.map((item, idx) => (
-                <div key={item.name} className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-slate-100/50 transition-colors gap-3">
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span className="w-6.5 h-6.5 flex items-center justify-center bg-rose-50 border border-rose-100 text-rose-600 text-xs font-bold rounded-lg shrink-0">
-                      #{idx + 1}
+              topDrivers.map((item, idx) => {
+                const maxCount = Math.max(...topDrivers.map(d => d.count), 1);
+                const percent = Math.round((item.count / maxCount) * 100);
+                return (
+                  <div key={item.name} className="py-2.5 px-1.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 rounded-lg transition-colors group">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className={`w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-md shrink-0 ${
+                        idx === 0 ? 'bg-rose-600 text-white shadow-xs' :
+                        idx === 1 ? 'bg-rose-100 text-rose-800 font-semibold' :
+                        'bg-slate-100 text-slate-600 font-medium'
+                      }`}>
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-semibold text-slate-800 truncate block" title={item.name}>
+                            {item.name}
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-rose-500 h-full rounded-full transition-all duration-500"
+                            style={{ width: `${percent}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-100/80 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">
+                      {item.count} <span className="text-[10px] font-medium text-rose-600">Komplain</span>
                     </span>
-                    <span className="text-xs font-bold text-slate-800 whitespace-nowrap min-w-0">{item.name}</span>
                   </div>
-                  <span className="text-xs font-extrabold text-rose-700 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap">
-                    {item.count} Komplain
-                  </span>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -908,13 +980,18 @@ export default function Dashboard({
 
       {/* 3. ACTIVE HIGH PRIORITY INCIDENTS (Posisi Ketiga, Paling Bawah, Full Width) */}
       <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs space-y-3">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-3">
-          <AlertCircle className="w-4 h-4 text-rose-600" />
-          Active High Priority Incidents ({filteredTickets.filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED').length})
-        </h3>
-        <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+            <AlertCircle className="w-4 h-4 text-rose-600" />
+            Active High Priority Incidents ({filteredTickets.filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED').length})
+          </h3>
+          <span className="text-[11px] font-medium text-slate-400">
+            Perlu Eskalasi Cepat
+          </span>
+        </div>
+        <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
           {filteredTickets.filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED').length === 0 ? (
-            <p className="text-xs text-slate-400 py-10 text-center italic">Tidak ada insiden prioritas tinggi yang aktif saat ini.</p>
+            <p className="text-xs text-slate-400 py-6 text-center italic">Tidak ada insiden prioritas tinggi yang aktif saat ini.</p>
           ) : (
             filteredTickets
               .filter(t => t.priority === 'HIGH' && (t.status || '').toUpperCase() !== 'DONE' && (t.status || '').toUpperCase() !== 'CLOSED')
@@ -923,11 +1000,11 @@ export default function Dashboard({
                 <div
                   key={t.voc_number}
                   onClick={() => onNavigate('detail', t.voc_number)}
-                  className="p-3.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-100 rounded-xl transition-all cursor-pointer flex justify-between items-center text-xs group"
+                  className="p-3 bg-slate-50/70 hover:bg-slate-100/80 border border-slate-100 rounded-xl transition-all cursor-pointer flex justify-between items-center text-xs group"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-emerald-600 font-bold group-hover:underline">{t.voc_number}</span>
+                  <div className="space-y-1 min-w-0 flex-1 pr-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-emerald-600 font-bold group-hover:underline text-xs">{t.voc_number}</span>
                       {t.voc_type && t.voc_type !== 'Komplain' ? (
                         <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase ${
                           t.voc_type === 'Pujian' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/50' :
@@ -941,15 +1018,17 @@ export default function Dashboard({
                           ⚠️ Komplain
                         </span>
                       )}
+                      <span className="text-slate-800 font-semibold text-xs truncate max-w-[280px]">{t.customer}</span>
                     </div>
-                    <span className="block text-slate-800 font-semibold text-sm">{t.customer}</span>
-                    <span className="block text-[11px] text-slate-500">Driver: <span className="font-medium text-slate-700">{t.driver_name}</span> • Received: {formatDate(t.received_date, true)}</span>
+                    <div className="text-[11px] text-slate-500">
+                      Driver: <span className="font-medium text-slate-700">{t.driver_name || '-'}</span> • Cabang: <span className="font-medium text-slate-700">{t.branch || '-'}</span> • Diterima: {formatDate(t.received_date, true)}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold border bg-rose-50 text-rose-700 border-rose-200/60">
                       {translatePriority(t.priority)}
                     </span>
-                    <span className="text-[10px] bg-slate-200 border border-slate-300/40 px-2.5 py-0.5 rounded-full text-slate-600 font-semibold uppercase">
+                    <span className="text-[10px] bg-slate-200/80 border border-slate-300/40 px-2 py-0.5 rounded-full text-slate-600 font-semibold uppercase">
                       {translateStatus(t.status)}
                     </span>
                   </div>
