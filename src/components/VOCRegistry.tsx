@@ -579,17 +579,25 @@ export default function VOCRegistry({
     }
   };
 
-  // Real Export to XLSX utility using exceljs
+  // Real Export to XLSX utility using exceljs — Multi-sheet Executive Grade
   const handleExportXLSX = async () => {
     if (filteredTickets.length === 0) {
       onShowToast('Tidak ada data untuk diekspor', 'error');
       return;
     }
+
     try {
+      // 1. Fetch User and Branch Maps for precise hierarchy resolution
       let userMap: Record<string, string> = {};
+      let branchAreaMap: Record<string, string> = {};
+
       try {
-        const userRes = await fetch('/api/sheets/MASTER_USER');
-        if (userRes.ok) {
+        const [userRes, branchRes] = await Promise.all([
+          fetch('/api/sheets/MASTER_USER').catch(() => null),
+          fetch('/api/sheets/MASTER_BRANCH').catch(() => null)
+        ]);
+
+        if (userRes && userRes.ok) {
           const json = await userRes.json();
           const list = json.success ? json.data : (Array.isArray(json) ? json : []);
           if (Array.isArray(list)) {
@@ -601,8 +609,23 @@ export default function VOCRegistry({
             });
           }
         }
+
+        if (branchRes && branchRes.ok) {
+          const bJson = await branchRes.json();
+          const bList = bJson.success ? bJson.data : (Array.isArray(bJson) ? bJson : []);
+          if (Array.isArray(bList)) {
+            bList.forEach((b: any) => {
+              if (b.name) {
+                const rawA = String(b.area || '').trim().toUpperCase();
+                const cleanA = rawA === 'WESTERN' || rawA === 'BARAT' ? 'BARAT' : rawA === 'EASTERN' || rawA === 'TIMUR' ? 'TIMUR' : 'CENTRAL';
+                branchAreaMap[String(b.name).trim().toLowerCase()] = cleanA;
+                if (b.code) branchAreaMap[String(b.code).trim().toLowerCase()] = cleanA;
+              }
+            });
+          }
+        }
       } catch (e) {
-        console.error("Failed to load user map for Excel export", e);
+        console.error("Failed to load reference maps for Excel export", e);
       }
 
       const getFullName = (raw?: string | null) => {
@@ -612,10 +635,25 @@ export default function VOCRegistry({
         return userMap[trimmed.toLowerCase()] || trimmed;
       };
 
-      const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('VOC Registry Bulk');
+      const getAreaForBranch = (branch?: string | null): string => {
+        if (!branch) return 'CENTRAL';
+        const trimmed = String(branch).trim().toLowerCase();
+        return branchAreaMap[trimmed] || 'CENTRAL';
+      };
 
-      worksheet.views = [{ showGridLines: true }];
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'PT Duta Mitra Solusindo';
+      workbook.lastModifiedBy = user?.full_name || user?.username || 'DMS Care Portal';
+      workbook.created = new Date();
+      workbook.modified = new Date();
+
+      // =========================================================================
+      // SHEET 1: DETAIL TRANSAKSI VOC (Raw Registry Data with Step Color Coding)
+      // =========================================================================
+      const worksheet = workbook.addWorksheet('Detail Transaksi VOC', {
+        properties: { tabColor: { argb: 'FF0284C7' } }, // Sky Blue Tab
+        views: [{ showGridLines: false }] // Clean executive look: no gridlines
+      });
 
       // Define complete worksheet columns mapped to process steps
       worksheet.columns = [
@@ -761,7 +799,7 @@ export default function VOCRegistry({
       // Status & System Metrics: Teal (#0F766E)
       const colHeaderColors: Record<string, string> = {
         // Step 1 — Input & Informasi VOC
-        voc_number: '475569', voc_type: '475569', received_date: '475569', branch: '475569',
+        voc_number: '475569', voc_type: '475569', received_date: '475569', incident_time: '475569', branch: '475569',
         source: '475569', customer: '475569', customer_pic: '475569', driver_id: '475569',
         driver_name: '475569', priority: '475569', category: '475569', complaint_detail: '475569',
         attachment_url: '475569', operation_lead: '475569', pic_followup_role: '475569', pic_followup: '475569',
@@ -812,13 +850,13 @@ export default function VOCRegistry({
         };
       });
 
-      // Stylize standard data cells for readability
+      // Stylize standard data cells for clean executive look
       worksheet.eachRow((row, rowNumber) => {
         if (rowNumber > 1) {
+          row.height = 20;
           row.font = { name: 'Inter', size: 9 };
           row.alignment = { vertical: 'middle' };
           
-          // Add light borders to data cells
           row.eachCell(cell => {
             cell.border = {
               top: { style: 'thin', color: { argb: 'F1F5F9' } },
@@ -830,19 +868,595 @@ export default function VOCRegistry({
         }
       });
 
+      // =========================================================================
+      // SHEET 2: RINGKASAN HIERARKI & EKSEKUTIF (Executive Summary & Hierarchy)
+      // =========================================================================
+      const summarySheet = workbook.addWorksheet('Ringkasan Hierarki & Eksekutif', {
+        properties: { tabColor: { argb: 'FF0F172A' } }, // Dark Navy Tab
+        views: [{ showGridLines: false }] // Clean executive look: no gridlines
+      });
+
+      // Define standard columns width for Sheet 2
+      summarySheet.columns = [
+        { key: 'colA', width: 6 },   // No
+        { key: 'colB', width: 18 },  // Area
+        { key: 'colC', width: 24 },  // Cabang
+        { key: 'colD', width: 28 },  // Operation Lead
+        { key: 'colE', width: 14 },  // Total
+        { key: 'colF', width: 13 },  // Open
+        { key: 'colG', width: 14 },  // On Progress
+        { key: 'colH', width: 13 },  // In Review
+        { key: 'colI', width: 14 },  // Closed
+        { key: 'colJ', width: 16 },  // % Response SLA
+        { key: 'colK', width: 16 },  // % Resolution SLA
+        { key: 'colL', width: 17 },  // Health Score
+        { key: 'colM', width: 15 },  // CSAT Rating
+      ];
+
+      // Format Date String for Header
+      const exportDateStr = new Date().toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }) + ' WIB';
+
+      // -------------------------------------------------------------------------
+      // SECTION 0: KOP LAPORAN EKSEKUTIF (Executive Report Header)
+      // -------------------------------------------------------------------------
+      let curRow = 1;
+
+      const titleRow1 = summarySheet.getRow(curRow++);
+      titleRow1.height = 24;
+      titleRow1.getCell(1).value = 'PT DUTA MITRA SOLUSINDO — EXECUTIVE VOC PERFORMANCE & HIERARCHY REPORT';
+      titleRow1.getCell(1).font = { name: 'Inter', size: 13, bold: true, color: { argb: 'FF0F172A' } };
+
+      const titleRow2 = summarySheet.getRow(curRow++);
+      titleRow2.height = 18;
+      titleRow2.getCell(1).value = 'Rekapitulasi Kepatuhan Layanan, Resolusi Pelanggan, dan Distribusi Hierarki Operasional Lapangan';
+      titleRow2.getCell(1).font = { name: 'Inter', size: 10, bold: true, color: { argb: 'FF334155' } };
+
+      const metaRow = summarySheet.getRow(curRow++);
+      metaRow.height = 18;
+      metaRow.getCell(1).value = `Waktu Ekspor: ${exportDateStr}  |  Pengunduh: ${user?.full_name || user?.username} (@${user?.username || 'user'})  |  Total Sampel: ${filteredTickets.length} Kasus VOC`;
+      metaRow.getCell(1).font = { name: 'Inter', size: 9, italic: true, color: { argb: 'FF64748B' } };
+
+      curRow++; // Empty row spacer
+
+      // -------------------------------------------------------------------------
+      // AGGREGATION CALCULATIONS FOR HIERARCHY (Area -> Branch -> Operation Lead)
+      // -------------------------------------------------------------------------
+      interface HierarchyGroup {
+        area: string;
+        branch: string;
+        lead: string;
+        total: number;
+        open: number;
+        onProgress: number;
+        inReview: number;
+        closed: number;
+        responseMet: number;
+        resolutionMet: number;
+        sumHealth: number;
+        sumRating: number;
+        ratingCount: number;
+      }
+
+      const hierarchyMap: Record<string, HierarchyGroup> = {};
+
+      // SMART Value aggregates
+      const smartPillars: Record<string, { total: number; closed: number; sumRating: number; ratingCount: number }> = {
+        'Sehat': { total: 0, closed: 0, sumRating: 0, ratingCount: 0 },
+        'Melayani': { total: 0, closed: 0, sumRating: 0, ratingCount: 0 },
+        'Ahli': { total: 0, closed: 0, sumRating: 0, ratingCount: 0 },
+        'Rapi': { total: 0, closed: 0, sumRating: 0, ratingCount: 0 },
+        'Terpercaya': { total: 0, closed: 0, sumRating: 0, ratingCount: 0 },
+        'Lainnya': { total: 0, closed: 0, sumRating: 0, ratingCount: 0 }
+      };
+
+      // Category aggregates
+      const categoryMap: Record<string, { total: number; closed: number; sumHealth: number }> = {};
+      const branchCountMap: Record<string, number> = {};
+
+      filteredTickets.forEach(t => {
+        const branchName = (t.branch || 'Tidak Diketahui').trim();
+        const areaName = getAreaForBranch(branchName);
+        const leadName = getFullName(t.operation_lead) || t.operation_lead || 'Belum Ditugaskan';
+        const key = `${areaName}___${branchName}___${leadName}`;
+
+        if (!hierarchyMap[key]) {
+          hierarchyMap[key] = {
+            area: areaName,
+            branch: branchName,
+            lead: leadName,
+            total: 0,
+            open: 0,
+            onProgress: 0,
+            inReview: 0,
+            closed: 0,
+            responseMet: 0,
+            resolutionMet: 0,
+            sumHealth: 0,
+            sumRating: 0,
+            ratingCount: 0
+          };
+        }
+
+        const grp = hierarchyMap[key];
+        grp.total++;
+
+        // Status classification
+        const st = (t.status || '').toUpperCase();
+        if (st === 'OPEN' || st === 'DRAFT') {
+          grp.open++;
+        } else if (st === 'ON PROGRESS' || st === 'ON_PROGRESS' || st === 'INVESTIGATION') {
+          grp.onProgress++;
+        } else if (st === 'REVIEW' || st === 'UNDER REVIEW' || st === 'UNDER_REVIEW') {
+          grp.inReview++;
+        } else if (st === 'DONE' || st === 'CLOSED' || st === 'APPROVED') {
+          grp.closed++;
+        } else {
+          grp.onProgress++;
+        }
+
+        // SLA & Health
+        if (t.responseSLAStatus === 'MET') grp.responseMet++;
+        if (t.resolutionSLAStatus === 'MET') grp.resolutionMet++;
+        grp.sumHealth += (t.healthScore !== undefined ? t.healthScore : 100);
+
+        if (t.rating && Number(t.rating) > 0) {
+          grp.sumRating += Number(t.rating);
+          grp.ratingCount++;
+        }
+
+        // Branch count
+        branchCountMap[branchName] = (branchCountMap[branchName] || 0) + 1;
+
+        // SMART aggregate
+        const sVal = t.smart_value ? String(t.smart_value).trim() : 'Lainnya';
+        let pillarKey = 'Lainnya';
+        if (sVal.includes('Sehat')) pillarKey = 'Sehat';
+        else if (sVal.includes('Melayani')) pillarKey = 'Melayani';
+        else if (sVal.includes('Ahli')) pillarKey = 'Ahli';
+        else if (sVal.includes('Rapi')) pillarKey = 'Rapi';
+        else if (sVal.includes('Terpercaya')) pillarKey = 'Terpercaya';
+
+        smartPillars[pillarKey].total++;
+        if (st === 'DONE' || st === 'CLOSED' || st === 'APPROVED') smartPillars[pillarKey].closed++;
+        if (t.rating && Number(t.rating) > 0) {
+          smartPillars[pillarKey].sumRating += Number(t.rating);
+          smartPillars[pillarKey].ratingCount++;
+        }
+
+        // Category aggregate
+        const cat = (t.category || 'Lain-lain').trim();
+        if (!categoryMap[cat]) categoryMap[cat] = { total: 0, closed: 0, sumHealth: 0 };
+        categoryMap[cat].total++;
+        if (st === 'DONE' || st === 'CLOSED' || st === 'APPROVED') categoryMap[cat].closed++;
+        categoryMap[cat].sumHealth += (t.healthScore !== undefined ? t.healthScore : 100);
+      });
+
+      // Group hierarchy items by Area
+      const areaGroups: Record<string, HierarchyGroup[]> = {};
+      Object.values(hierarchyMap).forEach(item => {
+        if (!areaGroups[item.area]) areaGroups[item.area] = [];
+        areaGroups[item.area].push(item);
+      });
+
+      // -------------------------------------------------------------------------
+      // SECTION 1: TABEL HIERARKI (Area -> Cabang -> Operation Lead)
+      // -------------------------------------------------------------------------
+      const sec1Header = summarySheet.getRow(curRow++);
+      sec1Header.height = 24;
+      sec1Header.getCell(1).value = 'I. REKAPITULASI HIERARKI OPERASIONAL (AREA → CABANG → OPERATION LEAD)';
+      sec1Header.getCell(1).font = { name: 'Inter', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
+
+      const thRow = summarySheet.getRow(curRow++);
+      thRow.height = 28;
+      const thLabels = [
+        'No', 'Area Regional', 'Cabang Operasional', 'Operation Lead (PIC)',
+        'Total VOC', 'Open / Draft', 'On Progress', 'In Review', 'Closed / Done',
+        '% Respon SLA', '% Resolusi SLA', 'Health Score', 'CSAT Rating'
+      ];
+      thLabels.forEach((label, idx) => {
+        const cell = thRow.getCell(idx + 1);
+        cell.value = label;
+        cell.font = { name: 'Inter', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } }; // Dark Navy
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+          bottom: { style: 'medium', color: { argb: 'FFFFFFFF' } },
+          left: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+          right: { style: 'thin', color: { argb: 'FFFFFFFF' } }
+        };
+      });
+
+      let overallRowIndex = 1;
+      let natTotal = 0;
+      let natOpen = 0;
+      let natOnProg = 0;
+      let natReview = 0;
+      let natClosed = 0;
+      let natRespMet = 0;
+      let natResMet = 0;
+      let natSumHealth = 0;
+      let natSumRating = 0;
+      let natRatingCount = 0;
+
+      const borderSoft = {
+        top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+      };
+
+      const sortedAreaNames = Object.keys(areaGroups).sort();
+
+      sortedAreaNames.forEach(areaName => {
+        const items = areaGroups[areaName];
+        items.sort((a, b) => a.branch.localeCompare(b.branch) || a.lead.localeCompare(b.lead));
+
+        let areaTotal = 0;
+        let areaOpen = 0;
+        let areaOnProg = 0;
+        let areaReview = 0;
+        let areaClosed = 0;
+        let areaRespMet = 0;
+        let areaResMet = 0;
+        let areaSumHealth = 0;
+        let areaSumRating = 0;
+        let areaRatingCount = 0;
+
+        items.forEach(item => {
+          const r = summarySheet.getRow(curRow++);
+          r.height = 20;
+
+          const respPct = item.total > 0 ? (item.responseMet / item.total) * 100 : 100;
+          const resPct = item.total > 0 ? (item.resolutionMet / item.total) * 100 : 100;
+          const avgHealth = item.total > 0 ? item.sumHealth / item.total : 100;
+          const avgCsat = item.ratingCount > 0 ? (item.sumRating / item.ratingCount).toFixed(1) + ' ⭐' : '-';
+
+          const values = [
+            overallRowIndex++,
+            item.area,
+            item.branch,
+            item.lead,
+            item.total,
+            item.open,
+            item.onProgress,
+            item.inReview,
+            item.closed,
+            `${respPct.toFixed(1)}%`,
+            `${resPct.toFixed(1)}%`,
+            `${avgHealth.toFixed(1)}%`,
+            avgCsat
+          ];
+
+          values.forEach((v, idx) => {
+            const cell = r.getCell(idx + 1);
+            cell.value = v;
+            cell.font = { name: 'Inter', size: 9 };
+            cell.border = borderSoft;
+            cell.alignment = {
+              vertical: 'middle',
+              horizontal: idx === 0 ? 'center' : (idx >= 1 && idx <= 3 ? 'left' : 'center')
+            };
+            if (overallRowIndex % 2 === 0) {
+              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } }; // Zebra
+            }
+          });
+
+          areaTotal += item.total;
+          areaOpen += item.open;
+          areaOnProg += item.onProgress;
+          areaReview += item.inReview;
+          areaClosed += item.closed;
+          areaRespMet += item.responseMet;
+          areaResMet += item.resolutionMet;
+          areaSumHealth += item.sumHealth;
+          areaSumRating += item.sumRating;
+          areaRatingCount += item.ratingCount;
+        });
+
+        // Area Subtotal Row
+        const subRow = summarySheet.getRow(curRow++);
+        subRow.height = 22;
+        summarySheet.mergeCells(curRow - 1, 1, curRow - 1, 4);
+
+        const subRespPct = areaTotal > 0 ? (areaRespMet / areaTotal) * 100 : 100;
+        const subResPct = areaTotal > 0 ? (areaResMet / areaTotal) * 100 : 100;
+        const subAvgHealth = areaTotal > 0 ? areaSumHealth / areaTotal : 100;
+        const subAvgCsat = areaRatingCount > 0 ? (areaSumRating / areaRatingCount).toFixed(1) + ' ⭐' : '-';
+
+        const subVals: Record<number, any> = {
+          1: `SUBTOTAL ${areaName.toUpperCase()}`,
+          5: areaTotal,
+          6: areaOpen,
+          7: areaOnProg,
+          8: areaReview,
+          9: areaClosed,
+          10: `${subRespPct.toFixed(1)}%`,
+          11: `${subResPct.toFixed(1)}%`,
+          12: `${subAvgHealth.toFixed(1)}%`,
+          13: subAvgCsat
+        };
+
+        for (let colIdx = 1; colIdx <= 13; colIdx++) {
+          const cell = subRow.getCell(colIdx);
+          if (subVals[colIdx] !== undefined) cell.value = subVals[colIdx];
+          cell.font = { name: 'Inter', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } }; // Slate Tint
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+            bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+            left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+          };
+          cell.alignment = { vertical: 'middle', horizontal: colIdx <= 4 ? 'left' : 'center' };
+        }
+
+        natTotal += areaTotal;
+        natOpen += areaOpen;
+        natOnProg += areaOnProg;
+        natReview += areaReview;
+        natClosed += areaClosed;
+        natRespMet += areaRespMet;
+        natResMet += areaResMet;
+        natSumHealth += areaSumHealth;
+        natSumRating += areaSumRating;
+        natRatingCount += areaRatingCount;
+      });
+
+      // GRAND TOTAL ROW (Accounting Grade)
+      const grandRow = summarySheet.getRow(curRow++);
+      grandRow.height = 25;
+      summarySheet.mergeCells(curRow - 1, 1, curRow - 1, 4);
+
+      const natRespPct = natTotal > 0 ? (natRespMet / natTotal) * 100 : 100;
+      const natResPct = natTotal > 0 ? (natResMet / natTotal) * 100 : 100;
+      const natAvgHealth = natTotal > 0 ? natSumHealth / natTotal : 100;
+      const natAvgCsat = natRatingCount > 0 ? (natSumRating / natRatingCount).toFixed(1) + ' ⭐' : '-';
+
+      const grandVals: Record<number, any> = {
+        1: 'GRAND TOTAL NASIONAL (PT DUTA MITRA SOLUSINDO)',
+        5: natTotal,
+        6: natOpen,
+        7: natOnProg,
+        8: natReview,
+        9: natClosed,
+        10: `${natRespPct.toFixed(1)}%`,
+        11: `${natResPct.toFixed(1)}%`,
+        12: `${natAvgHealth.toFixed(1)}%`,
+        13: natAvgCsat
+      };
+
+      for (let colIdx = 1; colIdx <= 13; colIdx++) {
+        const cell = grandRow.getCell(colIdx);
+        if (grandVals[colIdx] !== undefined) cell.value = grandVals[colIdx];
+        cell.font = { name: 'Inter', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } }; // Dark Navy
+        cell.alignment = { vertical: 'middle', horizontal: colIdx <= 4 ? 'left' : 'center' };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          bottom: { style: 'double', color: { argb: 'FF0F172A' } }, // Accounting Double Bottom Border
+          left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+        };
+      }
+
+      curRow += 2; // Spacer
+
+      // -------------------------------------------------------------------------
+      // SECTION 2: ANALITIK 5 PILAR SMART & TOP KATEGORI KELUHAN
+      // -------------------------------------------------------------------------
+      const sec2Header = summarySheet.getRow(curRow++);
+      sec2Header.height = 24;
+      sec2Header.getCell(1).value = 'II. DISTRIBUSI PILAR BUDAYA SMART & TOP KATEGORI KELUHAN VOC';
+      sec2Header.getCell(1).font = { name: 'Inter', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
+
+      // Table 2A: 5 Pilar SMART
+      const smartTh = summarySheet.getRow(curRow++);
+      smartTh.height = 24;
+      const smartHeaders = ['Pilar Nilai SMART', 'Definisi Fokus Budaya Mutu', 'Total Kasus', '% Porsi Kasus', 'Kasus Selesai', 'Rata-rata CSAT'];
+      smartHeaders.forEach((h, idx) => {
+        const cell = smartTh.getCell(idx + 1);
+        cell.value = h;
+        cell.font = { name: 'Inter', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } }; // Slate 800
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = borderSoft;
+      });
+
+      const smartMeta: Record<string, { label: string; desc: string }> = {
+        'Sehat': { label: '🟢 Sehat', desc: 'Keselamatan berkendara, kesehatan fisik, dan kepatuhan K3' },
+        'Melayani': { label: '🔵 Melayani', desc: 'Sikap ramah, respon tanggap, empati, dan etika komunikasi' },
+        'Ahli': { label: '🟣 Ahli', desc: 'Keterampilan teknis mengemudi, ketepatan waktu, dan rute' },
+        'Rapi': { label: '🟠 Rapi', desc: 'Kebersihan unit armada, kelengkapan seragam, dan identitas' },
+        'Terpercaya': { label: '🟡 Terpercaya', desc: 'Kejujuran muatan, integritas penanganan, dan SOP kerja' },
+        'Lainnya': { label: '⚪ Lainnya / Umum', desc: 'Kategori masukan operasional umum tanpa tag pilar' }
+      };
+
+      Object.entries(smartPillars).forEach(([pKey, pData]) => {
+        if (pData.total === 0 && pKey === 'Lainnya') return;
+        const sr = summarySheet.getRow(curRow++);
+        sr.height = 20;
+        const pct = natTotal > 0 ? (pData.total / natTotal) * 100 : 0;
+        const avgR = pData.ratingCount > 0 ? (pData.sumRating / pData.ratingCount).toFixed(1) + ' ⭐' : '-';
+
+        const rowVals = [
+          smartMeta[pKey]?.label || pKey,
+          smartMeta[pKey]?.desc || '-',
+          pData.total,
+          `${pct.toFixed(1)}%`,
+          pData.closed,
+          avgR
+        ];
+
+        rowVals.forEach((v, idx) => {
+          const cell = sr.getCell(idx + 1);
+          cell.value = v;
+          cell.font = { name: 'Inter', size: 9 };
+          cell.alignment = { vertical: 'middle', horizontal: idx <= 1 ? 'left' : 'center' };
+          cell.border = borderSoft;
+        });
+      });
+
+      curRow += 2; // Spacer
+
+      // Table 2B: Top Kategori Keluhan
+      const catTh = summarySheet.getRow(curRow++);
+      catTh.height = 24;
+      const catHeaders = ['Peringkat', 'Kategori Keluhan VOC', 'Total Kasus', '% Kontribusi', 'Kasus Selesai', 'Rata-rata Health Score'];
+      catHeaders.forEach((h, idx) => {
+        const cell = catTh.getCell(idx + 1);
+        cell.value = h;
+        cell.font = { name: 'Inter', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } }; // Sky Blue
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = borderSoft;
+      });
+
+      const sortedCategories = Object.entries(categoryMap).sort((a, b) => b[1].total - a[1].total);
+      sortedCategories.slice(0, 8).forEach(([catName, catData], idx) => {
+        const cr = summarySheet.getRow(curRow++);
+        cr.height = 20;
+        const pct = natTotal > 0 ? (catData.total / natTotal) * 100 : 0;
+        const avgH = catData.total > 0 ? catData.sumHealth / catData.total : 100;
+
+        const rowVals = [
+          `#${idx + 1}`,
+          catName,
+          catData.total,
+          `${pct.toFixed(1)}%`,
+          catData.closed,
+          `${avgH.toFixed(1)}%`
+        ];
+
+        rowVals.forEach((v, cIdx) => {
+          const cell = cr.getCell(cIdx + 1);
+          cell.value = v;
+          cell.font = { name: 'Inter', size: 9 };
+          cell.alignment = { vertical: 'middle', horizontal: cIdx === 1 ? 'left' : 'center' };
+          cell.border = borderSoft;
+        });
+      });
+
+      curRow += 2; // Spacer
+
+      // -------------------------------------------------------------------------
+      // SECTION 3: EXECUTIVE INSIGHTS & STRATEGIC GUIDANCE (Italic Gray Callout)
+      // -------------------------------------------------------------------------
+      const sec3Header = summarySheet.getRow(curRow++);
+      sec3Header.height = 22;
+      sec3Header.getCell(1).value = 'III. EXECUTIVE INSIGHTS & REKOMENDASI STRATEGIS (PANDUAN MANAJEMEN & DIREKSI)';
+      sec3Header.getCell(1).font = { name: 'Inter', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+
+      // Top problem branch & pillar detection
+      const topBranchEntry = Object.entries(branchCountMap).sort((a, b) => b[1] - a[1])[0];
+      const topBranchName = topBranchEntry ? topBranchEntry[0] : 'Seluruh Wilayah';
+      const topBranchCount = topBranchEntry ? topBranchEntry[1] : 0;
+
+      const topSmartEntry = Object.entries(smartPillars)
+        .filter(([k]) => k !== 'Lainnya')
+        .sort((a, b) => b[1].total - a[1].total)[0];
+      const topSmartName = topSmartEntry ? topSmartEntry[0] : 'Operasional';
+      const topSmartCount = topSmartEntry ? topSmartEntry[1].total : 0;
+
+      const completionRate = natTotal > 0 ? ((natClosed / natTotal) * 100).toFixed(1) : '100.0';
+      const pendingCount = natOpen + natOnProg + natReview;
+
+      const insightBullets = [
+        `* Rekomendasi Taktis & Temuan Eksekutif untuk Jajaran Manajemen Puncak (CEO / BOD / Operation Head):`,
+        `1. Tingkat Resolusi Keseluruhan: Dari total ${natTotal} kasus terdata, sebanyak ${completionRate}% telah tuntas diselesaikan (Status Closed/Done). Skor rata-rata Response SLA nasional berada pada ${natRespPct.toFixed(1)}% dan Resolution SLA pada ${natResPct.toFixed(1)}%.`,
+        `2. Wilayah Fokus Perhatian: Konsentrasi keluhan tertinggi terpusat pada Cabang ${topBranchName} (${topBranchCount} kasus). Disarankan agar Operation Lead dan Koordinator Area setempat meningkatkan frekuensi inspeksi armada dan pre-trip briefing.`,
+        `3. Evaluasi Pilar Budaya Pengemudi: Pilar SMART yang paling banyak mengalami komplain adalah '${topSmartName}' (${topSmartCount} kasus). Diperlukan program pembinaan terarah (coaching/refreshment) agar pengemudi mematuhi standar pelayanan prima.`,
+        `4. Mitigasi SLA & Kasus Berjalan: Terdapat ${pendingCount} tiket berstatus Open/On Progress/Review. Reviewer dan Section Head diimbau mempercepat proses validasi approval agar tidak terjadi pembengkakan penalti SLA dan menjaga Health Score korporat tetap di atas 85%.`,
+        `5. Kepuasan Pelanggan (CSAT): Skor rata-rata survei pelanggan mencapai ${natAvgCsat}. Pertahankan kontinuitas verifikasi penutupan keluhan agar loyalitas dan tingkat retensi customer korporat tetap terlindungi.`
+      ];
+
+      insightBullets.forEach((bullet, bIdx) => {
+        const br = summarySheet.getRow(curRow++);
+        br.height = bIdx === 0 ? 20 : 22;
+        summarySheet.mergeCells(curRow - 1, 1, curRow - 1, 13);
+        const cell = br.getCell(1);
+        cell.value = bullet;
+        cell.font = {
+          name: 'Inter',
+          size: bIdx === 0 ? 9.5 : 9,
+          italic: true,
+          bold: bIdx === 0,
+          color: { argb: bIdx === 0 ? 'FF0F172A' : 'FF475569' } // Italic Gray/Slate
+        };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+        cell.border = {
+          left: { style: 'medium', color: { argb: 'FF0284C7' } }, // Accent Left Border (Sky Blue)
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          top: bIdx === 0 ? { style: 'thin', color: { argb: 'FFE2E8F0' } } : undefined,
+          bottom: bIdx === insightBullets.length - 1 ? { style: 'thin', color: { argb: 'FFE2E8F0' } } : undefined
+        };
+      });
+
+      curRow += 2; // Spacer
+
+      // -------------------------------------------------------------------------
+      // SECTION 4: * PANDUAN & DEFINISI INDIKATOR KINERJA (KPI Footnotes & Legend)
+      // -------------------------------------------------------------------------
+      const sec4Header = summarySheet.getRow(curRow++);
+      sec4Header.height = 22;
+      sec4Header.getCell(1).value = 'IV. * PANDUAN & DEFINISI INDIKATOR KINERJA (FOOTNOTES & KPI GUIDELINES)';
+      sec4Header.getCell(1).font = { name: 'Inter', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+
+      const footnoteItems = [
+        `* 1. Total VOC: Jumlah kumulatif keluhan, komplain, kritik, atau saran dari pelanggan yang terdata dalam sistem pada rentang waktu yang diekspor.`,
+        `* 2. Status Penanganan Tiket:`,
+        `     - Open / Draft: Tiket baru terdaftar di sistem dan sedang menunggu alokasi tindakan/investigasi (Step 1).`,
+        `     - On Progress: Tiket sedang diinvestigasi di lapangan, analisis akar masalah (SMART), dan proses tindakan CAPA (Step 2 & Step 3).`,
+        `     - In Review: Tindakan fisik telah 100% selesai oleh Operation Lead dan sedang menunggu validasi / keputusan persetujuan Reviewer (Section Head).`,
+        `     - Closed / Done: Solusi disetujui (Approved) secara resmi oleh Reviewer, status tiket tuntas, dan proses Customer Feedback CSAT aktif.`,
+        `* 3. % Response SLA: Persentase kepatuhan kecepatan respon awal (status beralih dari Open ke Investigasi) dalam batas waktu standar 24–48 jam sejak komplain diterima (Target Korporat: ≥ 90.0%).`,
+        `* 4. % Resolution SLA: Persentase kepatuhan penyelesaian tuntas tiket hingga closing dalam batas waktu resolusi yang ditetapkan (Target Korporat: ≥ 85.0%).`,
+        `* 5. Health Score (%): Indeks komposit kesehatan kualitas tiket dengan baseline 100%. Poin berkurang jika: Over SLA (-20 poin), Tiket Dikembalikan/Returned (-15 poin), atau Kasus Tereskalasi (-10 poin). Kategori: 🟢 Prima (≥85%), 🟡 Perhatian (70–84%), 🔴 Kritis (<70%).`,
+        `* 6. CSAT (Customer Satisfaction): Rata-rata penilaian kepuasan langsung dari customer terhadap hasil penanganan komplain, berskala 1.0 s/d 5.0 bintang.`,
+        `* 7. 5 Pilar SMART Value Budaya Pengemudi DMS:`,
+        `     - Sehat: Menjaga keselamatan berkendara (defensive driving), kesehatan fisik prima, dan kepatuhan K3 operasional.`,
+        `     - Melayani: Bersikap ramah, respon cepat, peduli, dan menjaga etika komunikasi profesional kepada pelanggan.`,
+        `     - Ahli: Memiliki kecakapan teknis mengemudi, efisiensi rute, ketepatan waktu, dan pemahaman kendaraan yang baik.`,
+        `     - Rapi: Menjaga kebersihan armada truk/kendaraan, kerapian seragam resmi, kelengkapan APD, dan dokumen pengiriman.`,
+        `     - Terpercaya: Berintegritas tinggi, menjaga keutuhan & keamanan muatan customer, serta patuh pada SOP perusahaan.`,
+        `* 8. Batasan Akses Data (RBAC Scope): Data yang disajikan dalam lembar rekapitulasi ini secara otomatis mematuhi batasan wewenang login pengguna (misal: OL hanya merangkum tiket miliknya, sedangkan Admin & Reviewer merangkum seluruh tiket nasional).`
+      ];
+
+      footnoteItems.forEach((fn, fIdx) => {
+        const fnRow = summarySheet.getRow(curRow++);
+        fnRow.height = 18;
+        summarySheet.mergeCells(curRow - 1, 1, curRow - 1, 13);
+        const cell = fnRow.getCell(1);
+        cell.value = fn;
+        cell.font = {
+          name: 'Inter',
+          size: 8.5,
+          italic: true,
+          color: { argb: 'FF64748B' } // Muted Gray/Slate
+        };
+        cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+      });
+
       // Write to a buffer and trigger browser download
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `VOC_Bulk_Registry_Export_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.download = `VOC_Executive_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
 
-      onShowToast('Berhasil mengekspor semua data tiket VOC ke XLSX!', 'success');
+      onShowToast('Berhasil mengekspor Laporan Eksekutif Multi-Sheet ke XLSX!', 'success');
     } catch (error) {
       console.error('Error generating XLSX file:', error);
       onShowToast('Gagal mengekspor data ke XLSX', 'error');
