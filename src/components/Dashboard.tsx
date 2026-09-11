@@ -473,7 +473,7 @@ export default function Dashboard({
             </button>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Ringkasan metrik operasional dan performa penanganan Voice of Customer real-time.
+            Ringkasan indikator kinerja utama dan pemantauan status penanganan Voice of Customer secara real-time.
           </p>
         </div>
         <button

@@ -293,7 +293,7 @@ export default function Reporting({
             Laporan Operasional Care
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Hasilkan ringkasan laporan harian, bulanan, dan wilayah berdasarkan database VOC PostgreSQL secara langsung.
+            Hasilkan rekapitulasi data operasional, analisis kepatuhan SLA, dan laporan kinerja penanganan Voice of Customer secara terstruktur dan terpadu.
           </p>
         </div>
 

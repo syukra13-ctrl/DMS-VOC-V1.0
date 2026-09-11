@@ -578,7 +578,7 @@ export default function MasterDataCenter({ user, onShowToast }: MasterDataCenter
             Master Data Center
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Tambah, ubah, dan hapus data master penunjang Care Portal DUTA MITRA SOLUSINDO langsung ke PostgreSQL dengan aman.
+            Kelola dan mutakhirkan seluruh referensi data master operasional Voice of Customer PT Duta Mitra Solusindo secara terpusat dan terintegrasi.
           </p>
         </div>
 

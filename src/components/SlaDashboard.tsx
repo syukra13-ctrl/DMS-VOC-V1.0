@@ -368,7 +368,7 @@ export default function SlaDashboard({ user, onShowToast, onNavigate }: SlaDashb
             </span>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Centrally configured SLA schedules, live response countdown timers, real-time alerts, and health scores.
+            Monitoring kepatuhan Service Level Agreement (SLA), pelacakan waktu respon dan penyelesaian, serta evaluasi performa operasional.
           </p>
         </div>
         <button

@@ -537,16 +537,17 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       worksheet.addRow([]);
 
       // 4. REVIEW OPERASIONAL - Review status badge color (Orange)
-      addSectionHeader('4. REVIEW OPERASIONAL', 'EA580C');
+      addSectionHeader('4. REVIEW OPERASIONAL (INTERNAL)', 'EA580C');
       addDetailRow('Direview Oleh (Reviewer)', ticket.reviewer_name || ticket.reviewer || '-', 'Jabatan Reviewer', ticket.reviewer ? getReviewerRole(ticket.reviewer) : '-');
-      addDetailRow('Tanggal Review', ticket.review_date ? formatDate(ticket.review_date, true) : '-', 'Catatan Review', ticket.review_notes || '-');
+      addDetailRow('Tanggal Review', ticket.review_date ? formatDate(ticket.review_date, true) : '-', 'Rating Evaluasi Reviewer', ticket.reviewer_rating ? `${ticket.reviewer_rating}/5 Bintang` : '-');
+      addDetailRow('Catatan Review', ticket.review_notes || '-');
       worksheet.addRow([]);
 
       // 5. CUSTOMER FEEDBACK VERIFICATION - Done status badge color (Emerald)
-      addSectionHeader('5. CUSTOMER FEEDBACK VERIFICATION', '047857');
+      addSectionHeader('5. CUSTOMER FEEDBACK VERIFICATION (CSAT)', '047857');
       if (feedback || ticket.rating) {
-        addDetailRow('Rating Kepuasan', `${ticket.rating || feedback?.rating || 'N/A'}/5 Bintang`, 'PIC Customer', feedback?.customer_pic || ticket.customer_pic || 'N/A');
-        addDetailRow('Tanggal Feedback', feedback?.rating_date ? formatDate(feedback.rating_date, true) : (ticket.updated_at ? formatDate(ticket.updated_at, true) : 'N/A'), 'Komentar Pelanggan', ticket.feedback_comment || feedback?.comment || 'N/A');
+        addDetailRow('Rating Kepuasan Pelanggan', `${ticket.rating || feedback?.rating || 'N/A'}/5 Bintang`, 'PIC Customer', feedback?.customer_pic || ticket.customer_pic || 'N/A');
+        addDetailRow('Tanggal Feedback', feedback?.submitted_at ? formatDate(feedback.submitted_at, true) : (ticket.updated_at ? formatDate(ticket.updated_at, true) : 'N/A'), 'Komentar Pelanggan', ticket.feedback_comment || feedback?.comment || 'N/A');
       } else {
         worksheet.addRow(['Umpan balik sedang menunggu tindakan pelanggan atau belum tersedia.']);
       }
@@ -698,18 +699,27 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
           timestamp: ticket.review_date,
           user: resolveUserFullName(ticket.reviewer_name || ticket.reviewer || 'Reviewer'),
           activity: 'Review Completed',
-          comment: `Reviewed with Rating ${ticket.reviewer_rating || ticket.rating || 5}/5. Review notes: "${ticket.review_notes || 'Approved'}"`,
-          rating: ticket.reviewer_rating || ticket.rating
+          comment: `Reviewed ${ticket.reviewer_rating ? `with Rating ${ticket.reviewer_rating}/5` : 'and Approved'}. Review notes: "${ticket.review_notes || 'Approved'}"`,
+          rating: ticket.reviewer_rating
         });
       }
       if (ticket.feedback && ticket.feedback.submitted_at) {
         items.push({
           id: 'ms-feedback',
           timestamp: ticket.feedback.submitted_at,
+          user: resolveUserFullName(ticket.feedback.customer_pic || ticket.customer_pic || 'Customer'),
+          activity: 'Customer Feedback Submitted',
+          comment: `Customer rating: ${ticket.feedback.rating}/5. Comment: "${ticket.feedback.comment || ticket.feedback_comment || '-'}"`,
+          rating: ticket.feedback.rating
+        });
+      } else if (ticket.rating && !ticket.feedback) {
+        items.push({
+          id: 'ms-feedback-direct',
+          timestamp: ticket.updated_at || ticket.completion_date || new Date().toISOString(),
           user: resolveUserFullName(ticket.customer_pic || 'Customer'),
           activity: 'Customer Feedback Submitted',
-          comment: `Customer rating: ${ticket.feedback.rating}/5. Comment: "${ticket.feedback.comment || '-'}"`,
-          rating: ticket.feedback.rating
+          comment: `Customer rating: ${ticket.rating}/5. Comment: "${ticket.feedback_comment || '-'}"`,
+          rating: ticket.rating
         });
       }
     }
@@ -1205,15 +1215,19 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         {/* 6. SECTION: EVALUATION & CUSTOMER FEEDBACK */}
         {(() => {
           const isFeedbackDimmed = activeIndex < 4; // Stepper index < 4 means Status is not Done
-          const ratingScore = ticket.rating || feedback?.rating || 0;
+          const reviewerRatingScore = ticket.reviewer_rating || (ticket.review_date ? 5 : 0);
+          const customerRatingScore = ticket.rating || feedback?.rating || 0;
+
           return (
             <div className={`space-y-5 pb-8 border-b border-slate-100 transition-opacity duration-300 ${isFeedbackDimmed ? 'opacity-60' : ''}`}>
-              <div className="flex items-center gap-2">
-                <Star className="w-5 h-5 text-amber-500 shrink-0" />
-                <h2 className="text-base font-bold text-slate-800 tracking-tight flex items-center gap-2">
-                  PENILAIAN EVALUASI OPERASIONAL & FEEDBACK
-                  {isFeedbackDimmed && <span className="text-[10px] text-slate-400 font-normal normal-case">(Menunggu Tahap Review / Closing)</span>}
-                </h2>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <Star className="w-5 h-5 text-amber-500 shrink-0" />
+                  <h2 className="text-base font-bold text-slate-800 tracking-tight flex items-center gap-2">
+                    PENILAIAN EVALUASI OPERASIONAL & FEEDBACK PELANGGAN
+                    {isFeedbackDimmed && <span className="text-[10px] text-slate-400 font-normal normal-case">(Menunggu Tahap Review / Closing)</span>}
+                  </h2>
+                </div>
               </div>
 
               {isFeedbackDimmed ? (
@@ -1222,61 +1236,132 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Rating Recorded */}
-                  {ratingScore ? (
-                    <div className="bg-amber-50/40 p-4 rounded-xl border border-amber-200/70 flex flex-col md:flex-row justify-between md:items-center gap-4 text-xs">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] uppercase text-amber-900 font-extrabold tracking-wide">
-                            Rating Penilaian Operasional / CSAT:
+                  {/* DUAL RATING CARDS GRID */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    
+                    {/* CARD 1: EVALUASI REVIEWER (INTERNAL) */}
+                    <div className="bg-amber-50/40 p-4 rounded-2xl border border-amber-200/80 flex flex-col justify-between space-y-3 text-xs">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between pb-2 border-b border-amber-200/60">
+                          <span className="text-[11px] uppercase text-amber-900 font-extrabold tracking-wide flex items-center gap-1.5">
+                            <Shield className="w-3.5 h-3.5 text-amber-600" />
+                            Evaluasi Reviewer (Internal)
                           </span>
-                          <div className="flex text-amber-500 text-sm">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                              <span key={i}>{i < ratingScore ? '★' : '☆'}</span>
-                            ))}
+                          {ticket.reviewer_rating ? (
+                            <span className="font-extrabold text-amber-900 bg-amber-100/90 px-2 py-0.5 rounded-full text-[10px] border border-amber-200">
+                              {ticket.reviewer_rating}/5 Stars
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-500 font-semibold">
+                              {ticket.review_date ? 'Approved ✓' : 'Belum Direview'}
+                            </span>
+                          )}
+                        </div>
+
+                        {ticket.reviewer_rating ? (
+                          <div className="flex items-center gap-2 py-1">
+                            <div className="flex text-amber-500 text-base">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <span key={i}>{i < (ticket.reviewer_rating || 0) ? '★' : '☆'}</span>
+                              ))}
+                            </div>
+                            <span className="text-xs font-bold text-slate-700">
+                              ({ticket.reviewer_rating} dari 5 Bintang)
+                            </span>
                           </div>
-                          <span className="font-extrabold text-slate-800 bg-amber-100 px-2 py-0.5 rounded-full text-[11px]">
-                            {ratingScore}/5 Stars
+                        ) : null}
+
+                        {ticket.review_notes ? (
+                          <div className="p-2.5 bg-white/90 rounded-xl border border-amber-100 space-y-0.5">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Catatan Reviewer:</span>
+                            <p className="text-slate-800 font-medium italic">"{ticket.review_notes}"</p>
+                          </div>
+                        ) : (
+                          <p className="text-slate-400 italic text-[11px]">Belum ada catatan evaluasi tertulis.</p>
+                        )}
+                      </div>
+
+                      <div className="text-[10px] text-slate-500 font-medium space-y-1 bg-white/80 p-2.5 rounded-xl border border-amber-200/60 pt-2">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400 font-bold">Reviewer:</span>
+                          <span className="text-slate-800 font-bold">{ticket.reviewer_name || ticket.reviewer ? `@${ticket.reviewer_name || ticket.reviewer}` : '—'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400 font-bold">Tanggal Review:</span>
+                          <span className="text-slate-800 font-mono">{ticket.review_date ? formatDate(ticket.review_date, true) : '—'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* CARD 2: CUSTOMER FEEDBACK (CSAT) */}
+                    <div className="bg-emerald-50/40 p-4 rounded-2xl border border-emerald-200/80 flex flex-col justify-between space-y-3 text-xs">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between pb-2 border-b border-emerald-200/60">
+                          <span className="text-[11px] uppercase text-emerald-900 font-extrabold tracking-wide flex items-center gap-1.5">
+                            <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                            Umpan Balik Pelanggan (CSAT)
+                          </span>
+                          {customerRatingScore ? (
+                            <span className="font-extrabold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full text-[10px] border border-emerald-200">
+                              {customerRatingScore}/5 Stars
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full font-bold border border-amber-200">
+                              Menunggu Pelanggan
+                            </span>
+                          )}
+                        </div>
+
+                        {customerRatingScore ? (
+                          <div className="flex items-center gap-2 py-1">
+                            <div className="flex text-emerald-500 text-base">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <span key={i}>{i < customerRatingScore ? '★' : '☆'}</span>
+                              ))}
+                            </div>
+                            <span className="text-xs font-bold text-slate-700">
+                              ({customerRatingScore} dari 5 Bintang)
+                            </span>
+                          </div>
+                        ) : null}
+
+                        {(ticket.feedback_comment || feedback?.comment) ? (
+                          <div className="p-2.5 bg-white/90 rounded-xl border border-emerald-100 space-y-0.5">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Komentar Pelanggan:</span>
+                            <p className="text-slate-800 font-medium italic">"{ticket.feedback_comment || feedback?.comment}"</p>
+                          </div>
+                        ) : (
+                          <p className="text-slate-400 italic text-[11px]">
+                            {customerRatingScore ? 'Tidak ada komentar tertulis.' : 'Pelanggan belum mengisi formulir umpan balik kepuasan.'}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="text-[10px] text-slate-500 font-medium space-y-1 bg-white/80 p-2.5 rounded-xl border border-emerald-200/60 pt-2">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400 font-bold">PIC Pelanggan:</span>
+                          <span className="text-slate-800 font-bold">{feedback?.customer_pic || ticket.customer_pic || '—'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400 font-bold">Tanggal Submit:</span>
+                          <span className="text-slate-800 font-mono">
+                            {feedback?.submitted_at ? formatDate(feedback.submitted_at, true) : (ticket.rating ? formatDate(ticket.updated_at, true) : '—')}
                           </span>
                         </div>
-                        {ticket.review_notes && (
-                          <p className="text-slate-700 font-medium italic">
-                            Catatan Reviewer: "{ticket.review_notes}"
-                          </p>
-                        )}
-                        {(ticket.feedback_comment || feedback?.comment) && (
-                          <p className="text-slate-700 font-medium italic">
-                            Komentar Pelanggan: "{ticket.feedback_comment || feedback?.comment}"
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="text-[10px] text-slate-500 font-bold space-y-1 bg-white border p-2.5 rounded-lg border-amber-200/80 min-w-[220px]">
-                        <p className="flex justify-between">
-                          <span>Diberikan Oleh:</span>
-                          <span className="text-slate-800">{ticket.reviewer ? `Reviewer (${ticket.reviewer_name || ticket.reviewer})` : (feedback?.customer_pic || ticket.customer_pic || 'Function Head / Customer')}</span>
-                        </p>
-                        <p className="flex justify-between">
-                          <span>Tanggal Disubmit:</span>
-                          <span className="text-slate-800 font-mono">{ticket.review_date || feedback?.rating_date || ticket.updated_at ? formatDate(ticket.review_date || feedback?.rating_date || ticket.updated_at, true) : '—'}</span>
-                        </p>
                       </div>
                     </div>
-                  ) : (
-                    <div className="p-4 bg-slate-50/50 border border-slate-100 rounded-xl text-center text-slate-400 text-xs italic">
-                      Penilaian evaluasi belum terekam.
-                    </div>
-                  )}
 
-                  {/* Optional Shareable public link for customer feedback */}
-                  <div className="p-3 bg-blue-50/60 border border-blue-100 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-3 no-print text-xs">
+                  </div>
+
+                  {/* Shareable public link for customer feedback */}
+                  <div className="p-3.5 bg-blue-50/60 border border-blue-100 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-3 no-print text-xs">
                     <div className="space-y-0.5">
                       <span className="text-xs font-black text-blue-900 uppercase flex items-center gap-1.5">
                         <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                        Customer Feedback Gateway (Opsional Pelanggan)
+                        Portal Survey Kepuasan Pelanggan (Public Feedback Link)
                       </span>
                       <p className="text-[11px] text-slate-500 font-medium">
-                        Link ini tetap dapat dibagikan kepada pelanggan jika ingin mengumpulkan masukan langsung:
+                        Bagikan tautan ini ke PIC Pelanggan ({ticket.customer_pic}) untuk pengisian rating kepuasan CSAT:
                       </p>
                     </div>
                     <div className="flex items-center gap-2 w-full md:w-auto">
@@ -1284,17 +1369,17 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                         type="text"
                         readOnly
                         value={`${window.location.origin}/?feedback=${ticket.voc_number}`}
-                        className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg text-xs font-mono select-all focus:outline-none w-full md:w-56 text-slate-700 font-semibold"
+                        className="bg-white border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-mono select-all focus:outline-hidden w-full md:w-60 text-slate-700 font-semibold"
                       />
                       <button
                         type="button"
                         onClick={() => {
                           navigator.clipboard.writeText(`${window.location.origin}/?feedback=${ticket.voc_number}`);
-                          onShowToast('Feedback link copied to clipboard!', 'success');
+                          onShowToast('Tautan feedback berhasil disalin!', 'success');
                         }}
-                        className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-colors shrink-0 cursor-pointer"
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors shrink-0 cursor-pointer shadow-xs"
                       >
-                        Copy Link
+                        Salin Tautan
                       </button>
                     </div>
                   </div>
@@ -1442,13 +1527,13 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
               <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
                 <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">Evaluasi Reviewer</span>
                 <span className="font-extrabold text-amber-600">
-                  {ticket.reviewer_rating || ticket.rating || 'N/A'}/5 Stars ⭐
+                  {ticket.reviewer_rating ? `${ticket.reviewer_rating}/5 Stars ⭐` : ticket.review_date ? 'Approved ✓' : 'Belum Ada'}
                 </span>
               </div>
               <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">Status Penutupan</span>
+                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">Kepuasan Pelanggan (CSAT)</span>
                 <span className="font-extrabold text-emerald-600">
-                  ✓ Closed & Verified
+                  {ticket.rating || feedback?.rating ? `${ticket.rating || feedback?.rating}/5 Stars ⭐` : 'Menunggu Survey'}
                 </span>
               </div>
             </div>

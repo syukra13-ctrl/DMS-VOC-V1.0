@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -45,7 +46,7 @@ if (!process.env.DATABASE_URL) {
 
 // Initialize core server variables
 export const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3005;
 
 // Setup directories
 const UPLOADS_DIR = process.env.VERCEL
@@ -245,7 +246,7 @@ const defaultRolePermissions: Record<string, string[]> = {
     'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'view_customer_feedback', 'export_reports'
   ],
   'Operation Lead': [
-    'view_dashboard', 'view_voc_registry', 'create_voc', 'edit_step1', 'edit_step2', 'edit_step3'
+    'view_dashboard', 'view_voc_registry', 'view_reports', 'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'export_reports'
   ]
 };
 
@@ -257,7 +258,7 @@ function userHasPermission(user: any, permissionKey: string): boolean {
 
   const userPerms = (Array.isArray(user.permissions) && user.permissions.length > 0)
     ? user.permissions
-    : (defaultRolePermissions[user.role] || []);
+    : (defaultRolePermissions[user.role] || ['view_dashboard', 'view_voc_registry', 'view_reports', 'export_reports']);
 
   if (userPerms.includes(permissionKey)) return true;
 

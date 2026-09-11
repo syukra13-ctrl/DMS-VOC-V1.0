@@ -63,7 +63,7 @@ export const RBAC_CATEGORIES: PermissionCategory[] = [
     title: 'E. DATA & LAPORAN',
     description: 'Pengolahan ekspor, impor massal, dan umpan balik pelanggan',
     permissions: [
-      { key: 'export_reports', label: 'Ekspor Laporan Bisnis', description: 'Mendownload laporan format Excel/PDF' },
+      { key: 'export_reports', label: 'Ekspor Data & Laporan (Excel/PDF)', description: 'Mendownload data tiket VOC Registry & laporan format Excel/PDF' },
       { key: 'import_voc_bulk', label: 'Impor Bulk Tiket VOC', description: 'Mengunggah dan mengimpor tiket massal dari Excel' },
       { key: 'view_customer_feedback', label: 'Lihat Ulasan Pelanggan', description: 'Melihat skor CSAT dan umpan balik pelanggan' },
     ]
@@ -110,13 +110,15 @@ export function getDefaultPermissionsForRole(role?: string): string[] {
     return [
       'view_dashboard',
       'view_voc_registry',
+      'view_reports',
       'create_voc',
       'edit_step1',
       'edit_step2',
-      'edit_step3'
+      'edit_step3',
+      'export_reports'
     ];
   }
-  return ['view_dashboard', 'view_voc_registry'];
+  return ['view_dashboard', 'view_voc_registry', 'view_reports', 'export_reports'];
 }
 
 export function hasPermission(

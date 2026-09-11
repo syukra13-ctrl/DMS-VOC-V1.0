@@ -900,7 +900,7 @@ export default function VOCRegistry({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 leading-tight">VOC Registry</h1>
           <p className="text-xs text-slate-500 font-normal leading-none mt-1">
-            Manage, monitor, and resolve customer complaints in real-time.
+            Pusat pencatatan, pemantauan status, dan investigasi penyelesaian Voice of Customer secara real-time.
           </p>
         </div>
 

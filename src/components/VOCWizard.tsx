@@ -659,10 +659,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
           </div>
           <p className="text-sm text-slate-500 mt-1">
             {isDemoMode
-              ? 'Mode Demo — Anda dapat melihat & mengisi form untuk pengujian, tetapi tidak dapat menyimpan data ke database.'
+              ? 'Mode Peninjauan — Anda dapat meninjau alur formulir untuk keperluan evaluasi tanpa menyimpan perubahan ke basis data.'
               : localEditingTicketNumber
-              ? 'Update investigation step-by-step and resolve complaints.'
-              : 'Record and submit new customer complaints.'}
+              ? 'Pembaruan progres investigasi berjenjang dan penetapan tindakan korektif penanganan tiket.'
+              : 'Pencatatan dan penerbitan tiket Voice of Customer baru secara terstruktur.'}
           </p>
         </div>
         <button

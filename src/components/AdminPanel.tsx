@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import {
   Users, Key, Shield, ShieldCheck, Trash2, Edit, Plus, X, Search, Clock,
   Terminal, ShieldAlert, Check, RefreshCw, FileSpreadsheet, Lock, RotateCcw,
-  Download, Upload, AlertCircle, CheckCircle2, HelpCircle, Info
+  Download, Upload, AlertCircle, CheckCircle2, HelpCircle, Info, Database
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { User, AuditLog, LoginLog } from '../types.js';
 import { SkeletonLoader } from './SkeletonLoader.js';
 import { RBAC_CATEGORIES, getDefaultPermissionsForRole, hasPermission } from '../utils/rbac.js';
+import DatabaseManagement from './DatabaseManagement.js';
 
 interface ParsedUserRow {
   rowNumber: number;
@@ -41,7 +42,7 @@ interface AdminPanelProps {
 }
 
 export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
-  const [activeTab, setActiveTab] = useState<'users' | 'sys_logs' | 'login_logs'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'sys_logs' | 'login_logs' | 'database'>('users');
   const [usersList, setUsersList] = useState<User[]>([]);
   const [systemLogs, setSystemLogs] = useState<AuditLog[]>([]);
   const [loginLogs, setLoginLogs] = useState<LoginLog[]>([]);
@@ -607,9 +608,10 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
       );
     } else if (activeTab === 'sys_logs') {
       return systemLogs.filter(l =>
-        (l.operator || '').toLowerCase().includes(q) ||
-        (l.operation || '').toLowerCase().includes(q) ||
-        (l.details || '').toLowerCase().includes(q)
+        (l.username || l.operator || '').toLowerCase().includes(q) ||
+        (l.action || l.operation || '').toLowerCase().includes(q) ||
+        (l.moduleName || l.module || '').toLowerCase().includes(q) ||
+        (l.detail || l.details || '').toLowerCase().includes(q)
       );
     } else {
       return loginLogs.filter(l =>
@@ -665,11 +667,23 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
             <Clock className="w-3.5 h-3.5" />
             Riwayat Log Masuk
           </button>
+          {hasPermission(user, 'restore_backup') && (
+            <button
+              onClick={() => setActiveTab('database')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'database' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <Database className="w-3.5 h-3.5" />
+              Backup & Restore DB
+            </button>
+          )}
         </div>
       </div>
 
       {/* Toolbar filter */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-4">
+      {activeTab !== 'database' && (
+        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-4">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
           <input
@@ -743,8 +757,10 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
           </div>
         )}
       </div>
+      )}
 
       {/* Main Grid Content Table */}
+      {activeTab !== 'database' && (
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-6">
@@ -846,14 +862,14 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
                       <td className="px-5 py-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
                         {new Date(l.timestamp).toLocaleString('id-ID')}
                       </td>
-                      <td className="px-4 py-4 font-bold text-slate-700">@{l.operator}</td>
+                      <td className="px-4 py-4 font-bold text-slate-700">@{l.username || l.operator}</td>
                       <td className="px-4 py-4 text-center">
                         <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-mono font-bold text-[10px] rounded">
-                          {l.operation}
+                          {l.action || l.operation}
                         </span>
                       </td>
-                      <td className="px-4 py-4 text-slate-500 font-semibold">{l.module}</td>
-                      <td className="px-5 py-4 text-slate-600 max-w-md truncate">{l.details}</td>
+                      <td className="px-4 py-4 text-slate-500 font-semibold">{l.moduleName || l.module || 'SYSTEM'}</td>
+                      <td className="px-5 py-4 text-slate-600 max-w-md truncate">{l.detail || l.details}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -896,6 +912,11 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
           </div>
         )}
       </div>
+      )}
+
+      {activeTab === 'database' && (
+        <DatabaseManagement user={user} onShowToast={onShowToast} />
+      )}
 
       {/* Operator Add/Edit & RBAC Matrix Modal */}
       {isUserModalOpen && (
