@@ -129,10 +129,10 @@ export default function GlobalFilterBar({
   }, [filters]);
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200/75 shadow-xs font-sans text-xs">
-      <div className="flex flex-wrap items-center gap-2.5 flex-1">
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-xs font-sans text-xs">
+      <div className="flex flex-wrap items-center gap-2 flex-1">
         {/* Compact Instant Search */}
-        <div className="relative w-full sm:w-[320px] md:w-[380px]">
+        <div className="relative w-full sm:w-[300px] md:w-[340px]">
           <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-400">
             <Search className="w-3.5 h-3.5 text-slate-400/80" />
           </div>
@@ -142,7 +142,7 @@ export default function GlobalFilterBar({
             placeholder="Search VOC Number, Driver, Customer..."
             value={localSearch}
             onChange={e => setLocalSearch(e.target.value)}
-            className="w-full pl-9 pr-8 py-1.5 bg-slate-50/50 hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/10 transition-all text-slate-800 placeholder:text-slate-400"
+            className="w-full pl-9 pr-8 py-1.5 bg-slate-50/60 hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 focus:bg-white focus:ring-1 focus:ring-emerald-500/20 transition-all text-slate-800 placeholder:text-slate-400"
           />
           {localSearch && (
             <button
@@ -160,23 +160,23 @@ export default function GlobalFilterBar({
           <select
             value={filters.vocType || 'ALL'}
             onChange={e => updateFilter('vocType', e.target.value)}
-            className="px-2 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[110px]"
+            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[100px]"
           >
-            <option value="ALL">All Types</option>
-            <option value="Komplain">⚠️ Komplain</option>
-            <option value="Pujian">💖 Pujian</option>
-            <option value="Kritik">💬 Kritik</option>
-            <option value="Saran">💡 Saran</option>
-            <option value="KRITIK_SARAN">💬💡 Kritik & Saran</option>
+            <option value="ALL">Semua Jenis</option>
+            <option value="Komplain">Komplain</option>
+            <option value="Pujian">Pujian</option>
+            <option value="Kritik">Kritik</option>
+            <option value="Saran">Saran</option>
+            <option value="KRITIK_SARAN">Kritik & Saran</option>
           </select>
 
           {/* Branch */}
           <select
             value={filters.branch}
             onChange={e => updateFilter('branch', e.target.value)}
-            className="px-2 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[100px] max-w-[140px]"
+            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[100px] max-w-[140px]"
           >
-            <option value="ALL">All Branches</option>
+            <option value="ALL">Semua Cabang</option>
             {dropdownOptions.branches.map(b => (
               <option key={b} value={b}>{b}</option>
             ))}
@@ -186,9 +186,9 @@ export default function GlobalFilterBar({
           <select
             value={filters.customer}
             onChange={e => updateFilter('customer', e.target.value)}
-            className="px-2 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[110px] max-w-[160px] truncate"
+            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[110px] max-w-[160px] truncate"
           >
-            <option value="ALL">All Customers</option>
+            <option value="ALL">Semua Pelanggan</option>
             {dropdownOptions.customers.map(c => (
               <option key={c} value={c}>{c}</option>
             ))}
@@ -198,20 +198,20 @@ export default function GlobalFilterBar({
           <select
             value={filters.priority}
             onChange={e => updateFilter('priority', e.target.value)}
-            className="px-2 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
           >
-            <option value="ALL">All Priorities</option>
-            <option value="HIGH">🔴 High (SLA 24h/48h)</option>
-            <option value="LOW">🔵 Low (SLA 24h/24h)</option>
+            <option value="ALL">Semua Prioritas</option>
+            <option value="HIGH">High (Prioritas Tinggi)</option>
+            <option value="LOW">Low (Prioritas Normal)</option>
           </select>
 
           {/* Status */}
           <select
             value={filters.status}
             onChange={e => updateFilter('status', e.target.value)}
-            className="px-2 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
           >
-            <option value="ALL">All Statuses</option>
+            <option value="ALL">Semua Status</option>
             {dropdownOptions.statuses.map(s => (
               <option key={s} value={s}>{translateStatus(s)}</option>
             ))}

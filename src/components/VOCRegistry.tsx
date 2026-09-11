@@ -1487,38 +1487,21 @@ export default function VOCRegistry({
   };
 
   // Render Skeleton rows to ensure stable layout when loading
+  // Render Skeleton rows to ensure stable layout when loading (11 columns single-line)
   const renderSkeletons = () => {
     return Array.from({ length: 6 }).map((_, idx) => (
-      <tr key={`skeleton-${idx}`} className="animate-pulse border-b border-slate-100 h-16">
-        <td className="px-5 py-2.5">
-          <div className="h-4 bg-slate-200 rounded w-16 mb-1.5"></div>
-          <div className="h-3 bg-slate-100 rounded w-24"></div>
-        </td>
-        <td className="px-5 py-2.5">
-          <div className="h-4 bg-slate-200 rounded w-32 mb-1.5"></div>
-          <div className="h-3 bg-slate-100 rounded w-52"></div>
-        </td>
-        <td className="px-5 py-2.5 text-center">
-          <div className="h-5 bg-slate-150 rounded-full w-14 mx-auto"></div>
-        </td>
-        <td className="px-5 py-2.5 text-center">
-          <div className="h-5 bg-slate-100 rounded-full w-12 mx-auto"></div>
-        </td>
-        <td className="px-5 py-2.5 text-center">
-          <div className="h-4 bg-slate-150 rounded w-20 mx-auto"></div>
-        </td>
-        <td className="px-5 py-2.5 text-center">
-          <div className="h-4 bg-slate-100 rounded w-16 mx-auto"></div>
-        </td>
-        <td className="px-5 py-2.5">
-          <div className="h-4 bg-slate-200 rounded w-24"></div>
-        </td>
-        <td className="px-5 py-2.5 text-center">
-          <div className="h-5 bg-slate-100 rounded-full w-16 mx-auto"></div>
-        </td>
-        <td className="px-5 py-2.5 text-right sticky right-0 bg-slate-50 shadow-[-2px_0_0_0_#cbd5e1,-8px_0_12px_-3px_rgba(0,0,0,0.1)]">
-          <div className="h-8 bg-slate-200 rounded-lg w-20 ml-auto"></div>
-        </td>
+      <tr key={`skeleton-${idx}`} className="animate-pulse border-b border-slate-100 h-10">
+        <td className="px-3.5 py-2"><div className="h-3.5 bg-slate-200 rounded w-24"></div></td>
+        <td className="px-3 py-2"><div className="h-3 bg-slate-100 rounded w-20"></div></td>
+        <td className="px-3 py-2"><div className="h-3 bg-slate-100 rounded w-16"></div></td>
+        <td className="px-3 py-2"><div className="h-3 bg-slate-100 rounded w-20"></div></td>
+        <td className="px-3 py-2"><div className="h-3 bg-slate-200 rounded w-28"></div></td>
+        <td className="px-3 py-2"><div className="h-3 bg-slate-100 rounded w-28"></div></td>
+        <td className="px-3.5 py-2"><div className="h-3 bg-slate-100 rounded w-44"></div></td>
+        <td className="px-2 py-2 text-center"><div className="h-3 bg-slate-100 rounded w-10 mx-auto"></div></td>
+        <td className="px-3 py-2 text-center"><div className="h-4 bg-slate-100 rounded-full w-16 mx-auto"></div></td>
+        <td className="px-3 py-2"><div className="h-3 bg-slate-100 rounded w-20"></div></td>
+        <td className="px-3 py-2 text-right"><div className="h-6 bg-slate-100 rounded w-14 ml-auto"></div></td>
       </tr>
     ));
   };
@@ -1532,12 +1515,17 @@ export default function VOCRegistry({
         <span className="text-slate-600">VOC Registry</span>
       </div>
 
-      {/* 2. Compact Page Header (Max Height 70px) */}
-      <div className="flex items-center justify-between gap-4 h-[50px] border-b border-slate-100 pb-2.5">
+      {/* 2. Compact Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 leading-tight">VOC Registry</h1>
-          <p className="text-xs text-slate-500 font-normal leading-none mt-1">
-            Pusat pencatatan, pemantauan status, dan investigasi penyelesaian Voice of Customer secara real-time.
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 leading-tight">VOC Registry</h1>
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-mono font-medium border border-slate-200">
+              {totalRecords} Tiket
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 font-normal mt-0.5">
+            Pusat pencatatan, pemantauan status, dan investigasi Voice of Customer terpadu.
           </p>
         </div>
 
@@ -1546,7 +1534,7 @@ export default function VOCRegistry({
           {canExportReports && (
             <button
               onClick={handleExportXLSX}
-              className="p-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
+              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
               title="Export list to XLSX (Excel)"
             >
               <Download className="w-3.5 h-3.5 text-slate-500" />
@@ -1561,7 +1549,7 @@ export default function VOCRegistry({
                 setParsedRows([]);
                 setIsImportModalOpen(true);
               }}
-              className="p-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
+              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
               title="Import from XLSX (Excel)"
             >
               <Upload className="w-3.5 h-3.5 text-slate-500" />
@@ -1572,12 +1560,12 @@ export default function VOCRegistry({
           {/* Sticky Action Bar Pin Toggle */}
           <button
             onClick={() => setEnableStickyActions(!enableStickyActions)}
-            className={`p-2 rounded-lg border transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs ${
+            className={`px-2.5 py-1.5 rounded-lg border transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs ${
               enableStickyActions
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                 : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
             }`}
-            title={enableStickyActions ? 'Kolom Akses Melayang (Sticky): AKTIF. Klik untuk menonaktifkan di mobile.' : 'Kolom Akses Melayang (Sticky): MATI. Klik untuk mengaktifkan.'}
+            title={enableStickyActions ? 'Kolom Akses Melayang (Sticky): AKTIF. Klik untuk menonaktifkan.' : 'Kolom Akses Melayang (Sticky): MATI. Klik untuk mengaktifkan.'}
           >
             {enableStickyActions ? <Pin className="w-3.5 h-3.5 text-emerald-600" /> : <PinOff className="w-3.5 h-3.5 text-slate-400" />}
             <span className="hidden md:inline">{enableStickyActions ? 'Sticky Actions' : 'Actions Regular'}</span>
@@ -1586,7 +1574,7 @@ export default function VOCRegistry({
           {/* Sync / Refresh */}
           <button
             onClick={fetchTickets}
-            className="p-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
+            className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
             title="Refresh Live Database"
             disabled={loading}
           >
@@ -1598,7 +1586,7 @@ export default function VOCRegistry({
           {canCreate && (
             <button
               onClick={() => onNavigate('wizard')}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shadow-emerald-100/50"
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shadow-emerald-100/50"
             >
               <Plus className="w-4 h-4" />
               <span>Register New VOC</span>
@@ -1621,20 +1609,22 @@ export default function VOCRegistry({
         <div className="overflow-x-auto relative flex-1">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold tracking-wider text-[11px] uppercase sticky top-0 bg-slate-50 z-10 select-none">
-                <th className="px-5 py-3 w-[150px]">VOC Ticket</th>
-                <th className="px-5 py-3 w-[260px] min-w-[220px]">Driver & Incident</th>
-                <th className="px-4 py-3 text-center w-[120px]">SMART Value</th>
-                <th className="px-4 py-3 text-center w-[100px]">Priority</th>
-                <th className="px-4 py-3 text-center w-[110px]">SLA Status</th>
-                <th className="px-5 py-3 text-center w-[110px]">Health Index</th>
-                <th className="px-5 py-3 w-[150px]">Assigned PIC</th>
-                <th className="px-4 py-3 text-center w-[120px]">Status</th>
-                <th className={`px-5 py-3 text-right w-[150px] bg-slate-100 text-slate-700 ${
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-[11px] uppercase tracking-wider sticky top-0 bg-slate-50 z-10 select-none">
+                <th className="px-3.5 py-2.5 w-[140px] min-w-[130px]">No. Tiket</th>
+                <th className="px-3 py-2.5 w-[115px] min-w-[110px]">Tanggal</th>
+                <th className="px-3 py-2.5 w-[95px] min-w-[90px]">Jenis</th>
+                <th className="px-3 py-2.5 w-[115px] min-w-[110px]">Cabang</th>
+                <th className="px-3 py-2.5 w-[145px] min-w-[130px]">Driver</th>
+                <th className="px-3 py-2.5 w-[160px] min-w-[140px]">Pelanggan</th>
+                <th className="px-3.5 py-2.5 min-w-[220px] max-w-[320px]">Keluhan / Ringkasan</th>
+                <th className="px-2 py-2.5 text-center w-[85px] min-w-[80px]">Prioritas</th>
+                <th className="px-3 py-2.5 text-center w-[120px] min-w-[110px]">Status</th>
+                <th className="px-3 py-2.5 w-[130px] min-w-[120px]">PIC Lead</th>
+                <th className={`px-3 py-2.5 text-right w-[95px] min-w-[90px] bg-slate-50 text-slate-600 ${
                   enableStickyActions
-                    ? 'md:sticky md:right-0 z-20 shadow-[-2px_0_0_0_#94a3b8,-8px_0_12px_-3px_rgba(0,0,0,0.12)]'
+                    ? 'md:sticky md:right-0 z-20 border-l border-slate-200/80 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.03)]'
                     : ''
-                }`}>Actions</th>
+                }`}>Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
@@ -1642,7 +1632,7 @@ export default function VOCRegistry({
                 renderSkeletons()
               ) : paginatedTickets.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-16 text-center text-slate-400">
+                  <td colSpan={11} className="py-16 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-3">
                       <AlertTriangle className="w-10 h-10 text-slate-300 animate-bounce" />
                       <div className="space-y-1">
@@ -1661,306 +1651,184 @@ export default function VOCRegistry({
                 </tr>
               ) : (
                 paginatedTickets.map(t => {
-                  // Elegant Priority styles
-                  let priorityStyle = 'bg-blue-50 text-blue-700 border-blue-200/50';
-                  if (t.priority === 'HIGH') priorityStyle = 'bg-rose-50 text-rose-700 border-rose-200/50';
-
-                  // Health Score color states
-                  const score = t.healthScore !== undefined ? t.healthScore : 100;
-                  let healthBarColor = 'bg-emerald-500';
-                  let healthTextColor = 'text-emerald-700';
-                  if (score < 50) {
-                    healthBarColor = 'bg-rose-500';
-                    healthTextColor = 'text-rose-700';
-                  } else if (score < 75) {
-                    healthBarColor = 'bg-amber-500';
-                    healthTextColor = 'text-amber-700';
-                  } else if (score < 90) {
-                    healthBarColor = 'bg-emerald-400';
-                    healthTextColor = 'text-emerald-600';
-                  }
-
-                  // Minimal Status Pill styles & Icon selection (V3 Enterprise Workflow)
-                  let statusStyle = 'bg-slate-100 text-slate-700 border-slate-200';
-                  let StatusIcon = Circle;
                   const normalizedStatus = t.status ? t.status.toUpperCase() : 'OPEN';
-                  
+
+                  // Soft corporate status pill styles (Section 7.2 of Blueprint Guide)
+                  let statusStyle = 'bg-slate-100 text-slate-700 border-slate-200';
                   if (normalizedStatus === 'OPEN' || normalizedStatus === 'NEW') {
-                    statusStyle = 'bg-slate-100 text-slate-600 border-slate-200';
-                    StatusIcon = Circle;
+                    statusStyle = 'bg-slate-100 text-slate-700 border-slate-200';
                   } else if (normalizedStatus === 'ON PROGRESS' || normalizedStatus === 'ON_PROGRESS' || normalizedStatus === 'UNDER INVESTIGATION' || normalizedStatus === 'ACTION IN PROGRESS' || normalizedStatus === 'RETURNED') {
-                    statusStyle = 'bg-blue-50 text-blue-600 border-blue-200';
-                    StatusIcon = Loader2;
+                    statusStyle = 'bg-blue-50 text-blue-700 border-blue-200';
                   } else if (normalizedStatus === 'COMPLETE') {
-                    statusStyle = 'bg-green-50 text-green-600 border-green-200';
-                    StatusIcon = CheckCircle2;
-                  } else if (normalizedStatus === 'REVIEW' || normalizedStatus === 'NEED REVIEW' || normalizedStatus === 'NEED_REVIEW' || normalizedStatus === 'PENDING REVIEW' || normalizedStatus === 'PENDING_REVIEW' || normalizedStatus === 'WAITING APPROVAL') {
-                    statusStyle = 'bg-orange-50 text-orange-600 border-orange-200';
-                    StatusIcon = Shield;
-                  } else if (normalizedStatus === 'DONE' || normalizedStatus === 'CLOSED' || normalizedStatus === 'APPROVED') {
                     statusStyle = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                    StatusIcon = BadgeCheck;
+                  } else if (normalizedStatus === 'REVIEW' || normalizedStatus === 'NEED REVIEW' || normalizedStatus === 'NEED_REVIEW' || normalizedStatus === 'PENDING REVIEW' || normalizedStatus === 'PENDING_REVIEW' || normalizedStatus === 'WAITING APPROVAL') {
+                    statusStyle = 'bg-amber-50 text-amber-800 border-amber-200';
+                  } else if (normalizedStatus === 'DONE' || normalizedStatus === 'CLOSED' || normalizedStatus === 'APPROVED') {
+                    statusStyle = 'bg-emerald-50 text-emerald-800 border-emerald-200';
                   }
 
-                  // SLA Compact Indicator
-                  const isOverSla = t.responseSLAStatus === 'OVER_SLA' || t.resolutionSLAStatus === 'OVER_SLA';
-                  const getSlaIndicator = () => {
-                    if (t.voc_type && t.voc_type !== 'Komplain') {
-                      return (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200/50 inline-flex items-center whitespace-nowrap">
-                          Non-SLA
-                        </span>
-                      );
-                    }
-                    if (isOverSla) {
-                      return (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/40 inline-flex items-center gap-1 whitespace-nowrap">
-                          ⚠ Over SLA
-                        </span>
-                      );
-                    }
-                    if (t.responseSLAStatus === 'MET' && t.resolutionSLAStatus === 'MET') {
-                      return (
-                        <div className="inline-flex flex-col gap-0.5 text-[10px] text-emerald-700 font-semibold items-start whitespace-nowrap">
-                          <span className="flex items-center gap-0.5 text-[9px] uppercase tracking-wide">✓ Response</span>
-                          <span className="flex items-center gap-0.5 text-[9px] uppercase tracking-wide">✓ Resolution</span>
-                        </div>
-                      );
-                    }
-                    return (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200/30 inline-flex items-center whitespace-nowrap">
-                        ⏳ Active
-                      </span>
-                    );
-                  };
-
-                  const getVocTypeBadge = () => {
+                  // Subtle indicator for Jenis VOC
+                  const getVocTypeIndicator = () => {
                     const vType = t.voc_type || 'Komplain';
                     if (vType === 'Pujian') {
                       return (
-                        <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200/50 whitespace-nowrap">
-                          💖 Pujian
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                          Pujian
                         </span>
                       );
                     }
                     if (vType === 'Kritik') {
                       return (
-                        <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase bg-amber-50 text-amber-700 border border-amber-200/50 whitespace-nowrap">
-                          💬 Kritik
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-700 whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                          Kritik
                         </span>
                       );
                     }
                     if (vType === 'Saran') {
                       return (
-                        <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase bg-sky-50 text-sky-700 border border-sky-200/50 whitespace-nowrap">
-                          💡 Saran
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sky-700 whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0"></span>
+                          Saran
                         </span>
                       );
                     }
                     return (
-                      <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase bg-rose-50 text-rose-700 border border-rose-200/50 whitespace-nowrap">
-                        ⚠️ Komplain
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-rose-700 whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                        Komplain
+                      </span>
+                    );
+                  };
+
+                  // Subtle indicator for Priority
+                  const getPriorityIndicator = () => {
+                    if (t.priority === 'HIGH') {
+                      return (
+                        <span className="inline-flex items-center gap-1 font-semibold text-[11px] text-rose-700 whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                          High
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className="inline-flex items-center gap-1 font-normal text-[11px] text-slate-500 whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"></span>
+                        Low
                       </span>
                     );
                   };
 
                   return (
-                    <tr key={t.voc_number} className="hover:bg-slate-50/40 transition-colors group h-[64px]">
-                      {/* Column 1: VOC Number & Branch */}
-                      <td className="px-5 py-2 font-medium whitespace-nowrap">
-                        <div className="flex flex-col items-start gap-1">
-                          <div className="flex items-center gap-1.5">
-                            <span 
-                              onClick={() => onNavigate('detail', t.voc_number)}
-                              title="Klik untuk melihat detail VOC"
-                              className="font-mono text-xs font-bold text-slate-900 hover:text-emerald-600 hover:underline cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              {t.voc_number}
-                            </span>
-                            {getVocTypeBadge()}
-                          </div>
-                          <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
-                            {formatDate(t.received_date, true)}
-                          </span>
-                          <span className="text-[10px] text-slate-500 font-medium flex items-center gap-0.5 whitespace-nowrap">
-                            📍 {t.branch}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Column 2: Driver & Incident (Primary width) */}
-                      <td className="px-5 py-2 whitespace-nowrap">
-                        <div className="flex flex-col">
-                          <span className="text-[14px] font-semibold text-slate-950 leading-tight whitespace-nowrap">
-                            {t.driver_name}
-                          </span>
-                          <span className="text-[12px] text-slate-500 font-normal mt-0.5 max-w-[180px] sm:max-w-[240px] md:max-w-[300px] lg:max-w-[360px] xl:max-w-[420px] truncate block" title={t.complaint_detail}>
-                            {(!t.voc_type || t.voc_type === 'Komplain') && t.category && (
-                              <span className="font-semibold text-slate-600 uppercase tracking-wide text-[9px] mr-1 inline-block whitespace-nowrap">
-                                {t.category}:
-                              </span>
-                            )}
-                            "{t.complaint_detail}"
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-normal mt-0.5 whitespace-nowrap">
-                            Customer: <span className="font-semibold text-slate-600 whitespace-nowrap">{t.customer}</span>
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Column 3: SMART Value Pill */}
-                      <td className="px-4 py-2 text-center whitespace-nowrap">
-                        {t.smart_value ? (
-                           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50/50 text-indigo-700 border border-indigo-100/50 inline-flex items-center gap-1 whitespace-nowrap">
-                            {t.smart_value === 'Sehat' && '🟢'}
-                            {t.smart_value === 'Melayani' && '🔵'}
-                            {t.smart_value === 'Ahli' && '🟣'}
-                            {t.smart_value === 'Rapi' && '🟠'}
-                            {t.smart_value === 'Terpercaya' && '🟡'}
-                            <span>{t.smart_value}</span>
-                          </span>
-                        ) : (
-                          <span className="text-slate-300 font-normal italic text-[10px]">-</span>
-                        )}
-                      </td>
-
-                      {/* Column 4: Priority pill */}
-                      <td className="px-4 py-2 text-center whitespace-nowrap">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${priorityStyle}`}>
-                          {translatePriority(t.priority)}
+                    <tr key={t.voc_number} className="hover:bg-slate-50/80 transition-colors border-b border-slate-100 h-10 group">
+                      {/* Column 1: No. Tiket */}
+                      <td className="px-3.5 py-2 whitespace-nowrap">
+                        <span
+                          onClick={() => onNavigate('detail', t.voc_number)}
+                          title="Lihat Detail Tiket VOC"
+                          className="font-mono text-xs font-semibold text-slate-900 hover:text-emerald-600 hover:underline cursor-pointer transition-colors"
+                        >
+                          {t.voc_number}
                         </span>
                       </td>
 
-                      {/* Column 5: SLA Indicators */}
-                      <td className="px-4 py-2 text-center whitespace-nowrap">
-                        {getSlaIndicator()}
+                      {/* Column 2: Tanggal */}
+                      <td className="px-3 py-2 whitespace-nowrap text-[11px] text-slate-500 font-normal">
+                        {formatDate(t.received_date, true)}
                       </td>
 
-                      {/* Column 6: Health score with progress bar */}
-                      <td className="px-5 py-2 whitespace-nowrap">
-                        <div className="flex flex-col gap-1 w-20 mx-auto whitespace-nowrap">
-                          <span className={`text-[10px] font-mono font-bold text-center whitespace-nowrap ${healthTextColor}`}>{score}%</span>
-                          <div className="w-full bg-slate-100 rounded-full h-1 whitespace-nowrap">
-                            <div className={`h-1 rounded-full ${healthBarColor}`} style={{ width: `${score}%` }}></div>
-                          </div>
-                        </div>
+                      {/* Column 3: Jenis */}
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {getVocTypeIndicator()}
                       </td>
 
-                      {/* Column 7: Assigned PIC */}
-                      <td className="px-5 py-2 whitespace-nowrap">
-                        <div className="flex flex-col text-slate-600 whitespace-nowrap">
-                          <span className="font-semibold text-slate-800 text-[11px] truncate max-w-[150px] whitespace-nowrap block" title={t.operation_lead || 'Unassigned'}>
-                            {t.operation_lead || <span className="text-slate-400 italic font-normal">Unassigned</span>}
+                      {/* Column 4: Cabang */}
+                      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-700 font-normal">
+                        {t.branch || '-'}
+                      </td>
+
+                      {/* Column 5: Driver */}
+                      <td className="px-3 py-2 whitespace-nowrap text-xs font-semibold text-slate-900 truncate max-w-[145px]" title={t.driver_name}>
+                        {t.driver_name || '-'}
+                      </td>
+
+                      {/* Column 6: Pelanggan */}
+                      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-600 font-normal truncate max-w-[160px]" title={t.customer}>
+                        {t.customer || '-'}
+                      </td>
+
+                      {/* Column 7: Keluhan / Ringkasan (Single-line truncate) */}
+                      <td className="px-3.5 py-2 whitespace-nowrap text-xs text-slate-600 truncate max-w-[280px]" title={t.complaint_detail}>
+                        {(!t.voc_type || t.voc_type === 'Komplain') && t.category && (
+                          <span className="font-semibold text-slate-700 mr-1.5">
+                            [{t.category}]
                           </span>
-                        </div>
+                        )}
+                        <span>{t.complaint_detail || '-'}</span>
                       </td>
 
-                      {/* Column 8: Status compact badge */}
-                      <td className="px-4 py-2 text-center whitespace-nowrap">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 border rounded-full font-bold text-[10px] tracking-wide uppercase whitespace-nowrap ${statusStyle}`}>
-                          <StatusIcon className={`w-3 h-3 shrink-0 ${StatusIcon === Loader2 ? 'animate-spin' : ''}`} />
+                      {/* Column 8: Prioritas */}
+                      <td className="px-2 py-2 whitespace-nowrap text-center">
+                        {getPriorityIndicator()}
+                      </td>
+
+                      {/* Column 9: Status (Soft Corporate Pill) */}
+                      <td className="px-3 py-2 whitespace-nowrap text-center">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusStyle} whitespace-nowrap`}>
                           {translateStatus(t.status)}
                         </span>
                       </td>
 
-                      {/* Column 9: Clear action buttons */}
-                      <td className={`px-5 py-2 text-right whitespace-nowrap bg-slate-50 group-hover:bg-slate-100 ${
+                      {/* Column 10: PIC Lead */}
+                      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-600 truncate max-w-[130px]" title={t.operation_lead || 'Unassigned'}>
+                        {t.operation_lead || <span className="text-slate-400 italic font-normal">Unassigned</span>}
+                      </td>
+
+                      {/* Column 11: Aksi */}
+                      <td className={`px-3 py-1.5 text-right whitespace-nowrap bg-white group-hover:bg-slate-50 ${
                         enableStickyActions
-                          ? 'md:sticky md:right-0 z-10 shadow-[-2px_0_0_0_#cbd5e1,-8px_0_12px_-3px_rgba(0,0,0,0.1)]'
+                          ? 'md:sticky md:right-0 z-10 border-l border-slate-200/80 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.03)]'
                           : ''
                       }`}>
-                        <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                          {normalizedStatus === 'OPEN' || normalizedStatus === 'NEW' ? (
-                            <>
-                              <button
-                                onClick={() => onNavigate('detail', t.voc_number)}
-                                className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
-                                title="View Full Details"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => onNavigate('wizard', t.voc_number)}
-                                className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-600 rounded-lg transition-all border border-slate-200 hover:border-emerald-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
-                                title="Open in Workflow Wizard"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          ) : normalizedStatus === 'ON PROGRESS' || normalizedStatus === 'ON_PROGRESS' || normalizedStatus === 'UNDER INVESTIGATION' || normalizedStatus === 'ACTION IN PROGRESS' || normalizedStatus === 'RETURNED' ? (
-                            <>
-                              <button
-                                onClick={() => onNavigate('detail', t.voc_number)}
-                                className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
-                                title="View Full Details"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => onNavigate('wizard', t.voc_number)}
-                                className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-600 rounded-lg transition-all border border-slate-200 hover:border-emerald-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
-                                title="Open in Workflow Wizard"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          ) : normalizedStatus === 'COMPLETE' || normalizedStatus === 'REVIEW' || normalizedStatus === 'NEED REVIEW' || normalizedStatus === 'NEED_REVIEW' || normalizedStatus === 'PENDING REVIEW' || normalizedStatus === 'PENDING_REVIEW' || normalizedStatus === 'WAITING APPROVAL' ? (
-                            <>
-                              {canApprove && (
-                                <button
-                                  onClick={() => {
-                                    setReviewingTicket(t);
-                                    setReviewNotes('');
-                                  }}
-                                  className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-all border border-emerald-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                  title="Review VOC"
-                                >
-                                  <Shield className="w-3.5 h-3.5" />
-                                  <span className="hidden sm:inline">Review VOC</span>
-                                </button>
-                              )}
-                              <button
-                                onClick={() => onNavigate('detail', t.voc_number)}
-                                className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
-                                title="View Full Details"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => onNavigate('wizard', t.voc_number)}
-                                className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-600 rounded-lg transition-all border border-slate-200 hover:border-emerald-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
-                                title="Open in Workflow Wizard"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                onClick={() => onNavigate('detail', t.voc_number)}
-                                className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg transition-all border border-slate-200 text-xs font-bold flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
-                                title="View Full Details"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">View</span>
-                              </button>
-                              {canApprove && (
-                                <button
-                                  onClick={() => onNavigate('wizard', t.voc_number)}
-                                  className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-600 rounded-lg transition-all border border-slate-200 hover:border-emerald-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
-                                  title="Open in Workflow Wizard"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </>
+                        <div className="flex justify-end items-center gap-1">
+                          {/* Review button if needs approval */}
+                          {(normalizedStatus === 'COMPLETE' || normalizedStatus === 'REVIEW' || normalizedStatus === 'NEED REVIEW' || normalizedStatus === 'NEED_REVIEW' || normalizedStatus === 'PENDING REVIEW' || normalizedStatus === 'PENDING_REVIEW' || normalizedStatus === 'WAITING APPROVAL') && canApprove && (
+                            <button
+                              onClick={() => {
+                                setReviewingTicket(t);
+                                setReviewNotes('');
+                              }}
+                              className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-md transition-all border border-amber-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
+                              title="Review & Approve VOC"
+                            >
+                              <Shield className="w-3.5 h-3.5" />
+                            </button>
                           )}
 
-                          {/* Delete Record Option (Administrator Only) */}
+                          {/* View Detail */}
+                          <button
+                            onClick={() => onNavigate('detail', t.voc_number)}
+                            className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 rounded-md transition-all border border-slate-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
+                            title="Lihat Detail Lengkap"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Edit Wizard */}
+                          <button
+                            onClick={() => onNavigate('wizard', t.voc_number)}
+                            className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-600 rounded-md transition-all border border-slate-200 hover:border-emerald-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
+                            title="Buka di Form Wizard"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Delete Record (Administrator Only) */}
                           {canDelete && (
                             <button
                               onClick={() => handleDeleteTicket(t.voc_number)}
-                              className="p-1.5 bg-white text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 hover:border-rose-300 rounded-lg transition-all shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
+                              className="p-1.5 bg-white text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 hover:border-rose-300 rounded-md transition-all shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
                               title="Hapus Permanen Tiket VOC (Administrator)"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
