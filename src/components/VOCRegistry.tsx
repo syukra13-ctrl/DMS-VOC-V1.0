@@ -641,6 +641,19 @@ export default function VOCRegistry({
         return branchAreaMap[trimmed] || 'CENTRAL';
       };
 
+      // Normalize raw category values: empty, 'N/A', 'KOMPLAIN', etc. → 'Lain-lain / Belum Terkategori'
+      const normalizeCategory = (raw?: string | null): string => {
+        if (!raw) return 'Lain-lain / Belum Terkategori';
+        const trimmed = String(raw).trim();
+        if (!trimmed) return 'Lain-lain / Belum Terkategori';
+        const lower = trimmed.toLowerCase();
+        // Reject values that are clearly VOC type labels or generic placeholders
+        if (lower === 'komplain' || lower === 'n/a' || lower === '-' || lower === 'none' || lower === 'lain-lain') {
+          return 'Lain-lain / Belum Terkategori';
+        }
+        return trimmed;
+      };
+
       const workbook = new ExcelJS.Workbook();
       workbook.creator = 'PT Duta Mitra Solusindo';
       workbook.lastModifiedBy = user?.full_name || user?.username || 'DMS Care Portal';
@@ -741,7 +754,7 @@ export default function VOCRegistry({
           driver_id: t.driver_id || '',
           driver_name: t.driver_name || '',
           priority: t.priority || '',
-          category: t.category || '',
+          category: normalizeCategory(t.category),
           complaint_detail: t.complaint_detail || '',
           attachment_url: t.attachment_url || '',
           operation_lead: t.operation_lead || '',
@@ -1029,8 +1042,8 @@ export default function VOCRegistry({
           smartPillars[pillarKey].ratingCount++;
         }
 
-        // Category aggregate
-        const cat = (t.category || 'Lain-lain').trim();
+        // Category aggregate — normalize invalid/empty values to 'Lain-lain'
+        const cat = normalizeCategory(t.category);
         if (!categoryMap[cat]) categoryMap[cat] = { total: 0, closed: 0, sumHealth: 0 };
         categoryMap[cat].total++;
         if (st === 'DONE' || st === 'CLOSED' || st === 'APPROVED') categoryMap[cat].closed++;
