@@ -100,6 +100,113 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
     slaConfig: ticketProp.slaConfig || { response_hours: 24, resolution_hours: 72 }
   } : null;
 
+  // Effective timeline items with fallbacks & normalized keys
+  const effectiveTimeline = React.useMemo(() => {
+    const items: Array<{
+      id?: string;
+      timestamp: string;
+      user: string;
+      activity: string;
+      comment: string;
+      rating?: number | null;
+    }> = [];
+
+    if (ticketProp?.timeline && ticketProp.timeline.length > 0) {
+      ticketProp.timeline.forEach((t: any, idx: number) => {
+        let ratingVal = t.rating || null;
+        if (!ratingVal && t.comment) {
+          const match = t.comment.match(/Rating\s*(\d)\/5/i);
+          if (match) ratingVal = parseInt(match[1], 10);
+        }
+        const rawUser = t.user || t.user_name || t.created_by || 'System';
+        items.push({
+          id: t.id || `tl-${idx}`,
+          timestamp: t.timestamp || t.created_at || new Date().toISOString(),
+          user: resolveUserFullName(rawUser),
+          activity: t.activity || t.action || 'Workflow Log',
+          comment: t.comment || t.notes || '',
+          rating: ratingVal
+        });
+      });
+    } else if (ticketProp) {
+      if (ticketProp.created_at || ticketProp.received_date) {
+        items.push({
+          id: 'ms-created',
+          timestamp: ticketProp.created_at || ticketProp.received_date,
+          user: resolveUserFullName(ticketProp.created_by_name || ticketProp.created_by || 'System'),
+          activity: 'VOC Registered / Created',
+          comment: `Complaint registered under branch ${ticketProp.branch || '-'}. Source: ${ticketProp.source || '-'}.`
+        });
+      }
+      if (ticketProp.response_date) {
+        items.push({
+          id: 'ms-response',
+          timestamp: ticketProp.response_date,
+          user: resolveUserFullName(ticketProp.assigned_coordinator || ticketProp.operation_lead || 'System'),
+          activity: 'Investigation & Action Plan',
+          comment: `Assigned coordinator: ${resolveUserFullName(ticketProp.assigned_coordinator) || '-'}. Issue: ${ticketProp.problem_id || '-'}. Root cause: ${ticketProp.root_cause_category || '-'}.`
+        });
+      }
+      if (ticketProp.completion_date) {
+        items.push({
+          id: 'ms-completion',
+          timestamp: ticketProp.completion_date,
+          user: resolveUserFullName(ticketProp.operation_lead || 'System'),
+          activity: 'VOC Action Completed',
+          comment: `Corrective action executed: "${ticketProp.corrective_action || '-'}"`
+        });
+      }
+      if (ticketProp.review_date) {
+        items.push({
+          id: 'ms-review',
+          timestamp: ticketProp.review_date,
+          user: resolveUserFullName(ticketProp.reviewer_name || ticketProp.reviewer || 'Reviewer'),
+          activity: 'Review Completed',
+          comment: `Reviewed ${ticketProp.reviewer_rating ? `with Rating ${ticketProp.reviewer_rating}/5` : 'and Approved'}. Review notes: "${ticketProp.review_notes || 'Approved'}"`,
+          rating: ticketProp.reviewer_rating
+        });
+      }
+      if (ticketProp.feedback && ticketProp.feedback.submitted_at) {
+        items.push({
+          id: 'ms-feedback',
+          timestamp: ticketProp.feedback.submitted_at,
+          user: resolveUserFullName(ticketProp.feedback.customer_pic || ticketProp.customer_pic || 'Customer'),
+          activity: 'Customer Feedback Submitted',
+          comment: `Customer rating: ${ticketProp.feedback.rating}/5. Comment: "${ticketProp.feedback.comment || ticketProp.feedback_comment || '-'}"`,
+          rating: ticketProp.feedback.rating
+        });
+      } else if (ticketProp.rating && !ticketProp.feedback) {
+        items.push({
+          id: 'ms-feedback-direct',
+          timestamp: ticketProp.updated_at || ticketProp.completion_date || new Date().toISOString(),
+          user: resolveUserFullName(ticketProp.customer_pic || 'Customer'),
+          activity: 'Customer Feedback Submitted',
+          comment: `Customer rating: ${ticketProp.rating}/5. Comment: "${ticketProp.feedback_comment || '-'}"`,
+          rating: ticketProp.rating
+        });
+      }
+    }
+
+    return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [ticketProp, resolveUserFullName]);
+
+  if (!data) {
+    return (
+      <div className="py-24 text-center text-slate-400 bg-white rounded-3xl border border-slate-100">
+        <AlertOctagon className="w-8 h-8 mx-auto text-amber-500 mb-2" />
+        <span className="text-xs font-semibold block">Data tiket VOC tidak ditemukan atau telah dihapus.</span>
+        <button
+          onClick={() => onNavigate('registry')}
+          className="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold border border-slate-200"
+        >
+          Kembali ke VOC Registry
+        </button>
+      </div>
+    );
+  }
+
+  const { ticket, timeline, approvals, feedback, slaConfig } = data;
+
   // Helpers to check status step index
   const getStatusStepIndex = (statusStr: string) => {
     const s = (statusStr || '').toUpperCase();
@@ -235,192 +342,160 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
     }
   };
 
+  // Executive-Grade PDF Generator
   const handleExportPDF = () => {
-    if (!data) return;
-    const { ticket, timeline, approvals, feedback } = data;
-    console.log("handleExportPDF triggered for ticket:", ticket.voc_number);
-
     try {
-      const doc = new jsPDF();
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
       
-      // Add Title
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      // Top Executive Header Banner (Slate-900)
+      doc.setFillColor(15, 23, 42); // slate-900
+      doc.rect(0, 0, pageWidth, 28, 'F');
+
+      // Thin Emerald Accent Stripe
+      doc.setFillColor(16, 185, 129); // emerald-500
+      doc.rect(0, 28, pageWidth, 2, 'F');
+
+      // Company Title & System Name
       doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(16);
-      doc.setTextColor(30, 41, 59); // slate-800
-      doc.text('DUTA MITRA SOLUSINDO', 14, 20);
-      
-      doc.setFontSize(11);
+      doc.setFontSize(14);
+      doc.setTextColor(255, 255, 255);
+      doc.text('PT DUTA MITRA SOLUSINDO', 14, 12);
+
       doc.setFont('Helvetica', 'normal');
-      doc.setTextColor(100, 116, 139); // slate-500
-      doc.text(`LAPORAN VOICE OF CUSTOMER (VOC) - TIKET #${ticket.voc_number} [${ticket.voc_type || 'Komplain'}]`, 14, 28);
-      
-      // Draw line
+      doc.setFontSize(8.5);
+      doc.setTextColor(148, 163, 184); // slate-400
+      doc.text('VOICE OF CUSTOMER (VOC) MANAGEMENT SYSTEM — OFFICIAL INCIDENT DOSSIER', 14, 18);
+
+      // Document Code / Date in Top Right
+      doc.setFontSize(8);
+      doc.setTextColor(203, 213, 225); // slate-300
+      doc.text(`TANGGAL CETAK: ${new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase()}`, pageWidth - 14, 12, { align: 'right' });
+      doc.text(`STATUS: ${getDisplayStatus(ticket.status).toUpperCase()} | HEALTH SCORE: ${ticket.healthScore !== undefined ? ticket.healthScore : 100}%`, pageWidth - 14, 18, { align: 'right' });
+
+      // Dossier Subject Bar
+      doc.setFillColor(248, 250, 252); // slate-50
+      doc.rect(14, 34, pageWidth - 28, 15, 'F');
       doc.setDrawColor(226, 232, 240); // slate-200
-      doc.line(14, 32, 196, 32);
+      doc.rect(14, 34, pageWidth - 28, 15, 'S');
 
-      // Section 1: STEP 1 — INFORMASI VOC
       doc.setFont('Helvetica', 'bold');
       doc.setFontSize(11);
-      doc.setTextColor(30, 41, 59);
-      doc.text('1. STEP 1 — INFORMASI VOC', 14, 40);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`TIKET #${ticket.voc_number}`, 18, 41);
 
-      const customerDetails = [
-        ['Nomor VOC', ticket.voc_number || 'N/A'],
+      doc.setFont('Helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(16, 185, 129); // emerald-600
+      doc.text(`[${(ticket.voc_type || 'Komplain').toUpperCase()}]`, 68, 41);
+
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Customer: ${ticket.customer || '—'}  •  Cabang: ${ticket.branch || '—'}  •  Prioritas: ${ticket.priority || '—'}`, 18, 46);
+
+      // Section Helper
+      const addSection = (title: string, startYPos: number, bodyRows: string[][]) => {
+        autoTable(doc, {
+          startY: startYPos,
+          head: [[title, '']],
+          body: bodyRows,
+          theme: 'striped',
+          headStyles: {
+            fillColor: [30, 41, 59], // slate-800
+            textColor: [255, 255, 255],
+            fontSize: 8.5,
+            fontStyle: 'bold',
+            cellPadding: 2.2
+          },
+          alternateRowStyles: {
+            fillColor: [248, 250, 252] // slate-50
+          },
+          styles: {
+            fontSize: 8,
+            cellPadding: 2,
+            textColor: [30, 41, 59],
+            lineColor: [226, 232, 240],
+            lineWidth: 0.2
+          },
+          columnStyles: {
+            0: { cellWidth: 55, fontStyle: 'bold', textColor: [71, 85, 105] },
+            1: { cellWidth: 'auto', textColor: [15, 23, 42] }
+          },
+          margin: { left: 14, right: 14 }
+        });
+      };
+
+      // 1. Informasi Dasar
+      const sec1Data = [
+        ['Nomor VOC', ticket.voc_number || '—'],
         ['Jenis VOC', ticket.voc_type || 'Komplain'],
-        ['Customer Account', ticket.customer || 'N/A'],
-        ['Customer PIC', ticket.customer_pic || 'N/A'],
-        ['Cabang / Branch', ticket.branch || 'N/A'],
-        ['Tanggal Diterima', ticket.received_date ? formatDate(ticket.received_date, true) : 'N/A'],
-        ['Jam Kejadian', ticket.received_date ? formatTimeWIB(ticket.received_date) : 'N/A'],
-        ['Sumber Pengaduan', ticket.source || 'N/A'],
-        ['Prioritas', ticket.priority || 'N/A'],
-        ['Kategori', ticket.category || 'N/A'],
-        ['Operation Lead', ticket.operation_lead || 'N/A'],
-        ['Jabatan PIC Follow UP', ticket.pic_followup_role || 'N/A'],
-        ['Nama PIC Follow UP', ticket.pic_followup || 'N/A'],
-        ['Pengemudi / Driver', `${ticket.driver_name || 'N/A'} (ID: ${ticket.driver_id || 'N/A'})`],
-        ['Status VOC', getDisplayStatus(ticket.status) || 'N/A'],
-        ['Detail VOC Pelanggan', ticket.complaint_detail || 'N/A']
+        ['Customer Account', ticket.customer || '—'],
+        ['Customer PIC', ticket.customer_pic || '—'],
+        ['Cabang / Branch', ticket.branch || '—'],
+        ['Waktu Diterima', ticket.received_date ? formatDate(ticket.received_date, true) : '—'],
+        ['Waktu Kejadian', ticket.received_date ? formatTimeWIB(ticket.received_date) : '—'],
+        ['Sumber Pengaduan', ticket.source || '—'],
+        ['Kategori & Prioritas', `${ticket.category || '—'} | Prioritas: ${ticket.priority || '—'}`],
+        ['Operation Lead', ticket.operation_lead || '—'],
+        ['PIC Follow Up', ticket.pic_followup ? `${ticket.pic_followup} (${ticket.pic_followup_role || '—'})` : '—'],
+        ['Driver / Pengemudi', `${ticket.driver_name || '—'} (ID: ${ticket.driver_id || '—'})`],
+        ['Detail Keluhan Pelanggan', ticket.complaint_detail || '—']
       ];
+      addSection('1. INFORMASI DASAR & KELUHAN PELANGGAN', 52, sec1Data);
 
-      autoTable(doc, {
-        startY: 44,
-        head: [['Field', 'Value']],
-        body: customerDetails,
-        theme: 'striped',
-        headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255] }, // blue-500
-        styles: { fontSize: 8.5, cellPadding: 2 },
-        columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
-        margin: { left: 14, right: 14 }
-      });
+      // 2. Investigasi & Solusi
+      let currentY = (doc as any).lastAutoTable?.finalY || 120;
+      if (currentY > 210) { doc.addPage(); currentY = 15; } else { currentY += 5; }
 
-      // Section 2: STEP 2 — INVESTIGASI & RESOLUSI
-      let lastY = (doc as any).lastAutoTable?.finalY || 44;
-      if (lastY > 230) { doc.addPage(); lastY = 15; }
-
-      doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(30, 41, 59);
-      doc.text('2. STEP 2 — INVESTIGASI & RESOLUSI', 14, lastY + 10);
-
-      const validationDetails = [
-        ['Status Validasi', ticket.validation_status || 'N/A'],
-        ['Hasil Validasi', ticket.validation_result || 'N/A'],
-        ['SMART Value Compliance', ticket.smart_value || 'N/A'],
-        ['Kategori Akar Masalah', ticket.root_cause_category || 'N/A'],
-        ['Problem ID / Issue', ticket.problem_id || 'N/A'],
-        ['Catatan Investigasi', ticket.investigation_notes || 'N/A'],
-        ['Tindakan Korektif (CAPA)', ticket.corrective_action || 'N/A'],
-        ['Tindakan Preventif', ticket.preventive_action || 'N/A'],
-        ['Solusi Akhir', ticket.solution || 'N/A'],
-        ['Progress Status', ticket.progress_status || 'N/A'],
-        ['Catatan Progress', ticket.progress_notes || 'N/A'],
-        ['Tanggal Respon (Response Date)', ticket.response_date ? formatDate(ticket.response_date, true) : 'N/A']
+      const sec2Data = [
+        ['Hasil Validasi', ticket.validation_result || '—'],
+        ['Kategori Akar Masalah', ticket.root_cause_category || '—'],
+        ['SMART Value Compliance', ticket.smart_value || '—'],
+        ['Catatan Investigasi', ticket.investigation_notes || '—'],
+        ['Tindakan Korektif (CAPA)', ticket.corrective_action || '—'],
+        ['Tindakan Preventif', ticket.preventive_action || '—'],
+        ['Solusi Akhir Pelanggan', ticket.solution || '—'],
+        ['Progress Notes', ticket.progress_notes || '—'],
+        ['Waktu Respon (Response Date)', ticket.response_date ? formatDate(ticket.response_date, true) : '—']
       ];
+      addSection('2. INVESTIGASI & TINDAKAN KOREKTIF (CAPA)', currentY, sec2Data);
 
-      autoTable(doc, {
-        startY: lastY + 14,
-        head: [['Field', 'Value']],
-        body: validationDetails,
-        theme: 'striped',
-        headStyles: { fillColor: [79, 70, 229], textColor: [255, 255, 255] }, // indigo-600
-        styles: { fontSize: 8.5, cellPadding: 2 },
-        columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
-        margin: { left: 14, right: 14 }
-      });
+      // 3. Penutupan & Bimbingan
+      currentY = (doc as any).lastAutoTable?.finalY || 180;
+      if (currentY > 210) { doc.addPage(); currentY = 15; } else { currentY += 5; }
 
-      // Section 3: STEP 3 — PENUTUPAN & BIMBINGAN
-      lastY = (doc as any).lastAutoTable?.finalY || (lastY + 14);
-      if (lastY > 230) { doc.addPage(); lastY = 15; }
-
-      doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(30, 41, 59);
-      doc.text('3. STEP 3 — PENUTUPAN & BIMBINGAN', 14, lastY + 10);
-
-      const closingDetails = [
-        ['Tanggal Kesepakatan Bimbingan (Agreement Date)', ticket.agreement_date ? formatDate(ticket.agreement_date) : 'N/A'],
-        ['Tanggal Pelaksanaan Bimbingan (Execution Date)', ticket.execution_date ? formatDate(ticket.execution_date) : 'N/A'],
-        ['Catatan Penutupan Kasus (Closing Notes)', ticket.closing_notes || 'N/A'],
-        ['Catatan Internal (Internal Notes)', ticket.internal_notes || 'N/A'],
-        ['Tanggal Selesai (Completion Date)', ticket.completion_date ? formatDate(ticket.completion_date, true) : 'N/A']
+      const sec3Data = [
+        ['Kesepakatan Bimbingan', ticket.agreement_date ? formatDate(ticket.agreement_date) : '—'],
+        ['Pelaksanaan Bimbingan', ticket.execution_date ? formatDate(ticket.execution_date) : '—'],
+        ['Catatan Penutupan Kasus', ticket.closing_notes || '—'],
+        ['Catatan Internal', ticket.internal_notes || '—'],
+        ['Waktu Penyelesaian (Completion)', ticket.completion_date ? formatDate(ticket.completion_date, true) : '—']
       ];
+      addSection('3. PENUTUPAN & EVALUASI OPERASIONAL', currentY, sec3Data);
 
-      autoTable(doc, {
-        startY: lastY + 14,
-        head: [['Field', 'Value']],
-        body: closingDetails,
-        theme: 'striped',
-        headStyles: { fillColor: [16, 185, 129], textColor: [255, 255, 255] }, // emerald-500
-        styles: { fontSize: 8.5, cellPadding: 2 },
-        columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
-        margin: { left: 14, right: 14 }
-      });
-
-      // Section 4: REVIEW OPERASIONAL
-      lastY = (doc as any).lastAutoTable?.finalY || (lastY + 14);
-      if (lastY > 230) { doc.addPage(); lastY = 15; }
-
-      doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(30, 41, 59);
-      doc.text('4. REVIEW OPERASIONAL', 14, lastY + 10);
-
-      const reviewDetails = [
-        ['Direview Oleh (Reviewer)', ticket.reviewer || 'N/A'],
-        ['Jabatan Reviewer', ticket.reviewer ? getReviewerRole(ticket.reviewer) : 'N/A'],
-        ['Tanggal Review', ticket.review_date ? formatDate(ticket.review_date, true) : 'N/A'],
-        ['Catatan Tinjauan Operasional (Review Notes)', ticket.review_notes || 'N/A']
-      ];
-
-      autoTable(doc, {
-        startY: lastY + 14,
-        head: [['Field', 'Value']],
-        body: reviewDetails,
-        theme: 'striped',
-        headStyles: { fillColor: [234, 88, 12], textColor: [255, 255, 255] }, // orange-600
-        styles: { fontSize: 8.5, cellPadding: 2 },
-        columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
-        margin: { left: 14, right: 14 }
-      });
-
-      // Section 5: CUSTOMER FEEDBACK
-      lastY = (doc as any).lastAutoTable?.finalY || (lastY + 14);
-      if (lastY > 230) { doc.addPage(); lastY = 15; }
-
-      doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(30, 41, 59);
-      doc.text('5. CUSTOMER FEEDBACK VERIFICATION', 14, lastY + 10);
+      // 4. Review Operasional & CSAT
+      currentY = (doc as any).lastAutoTable?.finalY || 200;
+      if (currentY > 210) { doc.addPage(); currentY = 15; } else { currentY += 5; }
 
       const ratingVal = ticket.rating || feedback?.rating;
-      const feedbackDetails = [
-        ['Rating Kepuasan Pelanggan', ratingVal ? `${ratingVal} / 5 Bintang` : 'N/A'],
-        ['PIC Customer Feedback', feedback?.customer_pic || ticket.customer_pic || 'N/A'],
-        ['Komentar / Masukan Pelanggan', ticket.feedback_comment || feedback?.comment || 'N/A'],
-        ['Tanggal Umpan Balik', feedback?.rating_date ? formatDate(feedback.rating_date, true) : (ticket.updated_at ? formatDate(ticket.updated_at, true) : 'N/A')]
+      const sec4Data = [
+        ['Direview Oleh', ticket.reviewer || '—'],
+        ['Jabatan Reviewer', ticket.reviewer ? getReviewerRole(ticket.reviewer) : '—'],
+        ['Tanggal Review', ticket.review_date ? formatDate(ticket.review_date, true) : '—'],
+        ['Catatan Review Operasional', ticket.review_notes || '—'],
+        ['Rating Kepuasan (CSAT)', ratingVal ? `${ratingVal} / 5 Bintang` : 'Menunggu Feedback'],
+        ['Komentar Pelanggan', ticket.feedback_comment || feedback?.comment || '—']
       ];
+      addSection('4. REVIEW MANAJEMEN & UMPAN BALIK (CSAT)', currentY, sec4Data);
 
-      autoTable(doc, {
-        startY: lastY + 14,
-        head: [['Field', 'Value']],
-        body: feedbackDetails,
-        theme: 'striped',
-        headStyles: { fillColor: [202, 138, 4], textColor: [255, 255, 255] }, // yellow-600
-        styles: { fontSize: 8.5, cellPadding: 2 },
-        columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
-        margin: { left: 14, right: 14 }
-      });
-
-      // Section 6: WORKFLOW TIMELINE LOGS
-      lastY = (doc as any).lastAutoTable?.finalY || (lastY + 14);
-      if (lastY > 220) { doc.addPage(); lastY = 15; }
-
-      doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(30, 41, 59);
-      doc.text('6. WORKFLOW TIMELINE LOGS', 14, lastY + 10);
-
+      // 5. Linimasa Aktivitas
       const timelineRows = (effectiveTimeline || []).map((item: any) => [
         item.timestamp ? formatDate(item.timestamp, true) : '',
         item.user || '',
@@ -429,303 +504,214 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       ]);
 
       if (timelineRows.length > 0) {
+        currentY = (doc as any).lastAutoTable?.finalY || 200;
+        if (currentY > 210) { doc.addPage(); currentY = 15; } else { currentY += 5; }
+
         autoTable(doc, {
-          startY: lastY + 14,
-          head: [['Waktu', 'Pengguna', 'Aksi', 'Catatan']],
+          startY: currentY,
+          head: [['Waktu', 'Pengguna', 'Aksi / Tahap', 'Catatan']],
           body: timelineRows,
           theme: 'striped',
-          headStyles: { fillColor: [100, 116, 139], textColor: [255, 255, 255] }, // slate-500
-          styles: { fontSize: 8, cellPadding: 2 },
+          headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontSize: 8, fontStyle: 'bold' },
+          styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240], lineWidth: 0.2 },
+          columnStyles: { 0: { cellWidth: 32 }, 1: { cellWidth: 30, fontStyle: 'bold' }, 2: { cellWidth: 42 } },
           margin: { left: 14, right: 14 }
         });
-      } else {
-        doc.setFont('Helvetica', 'italic');
-        doc.setFontSize(9);
-        doc.text('Tidak ada catatan linimasa.', 14, lastY + 14);
       }
 
-      // Save PDF
+      // Add Footer with Page Numbers to All Pages
+      const totalPages = (doc.internal as any).getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFontSize(7.5);
+        doc.setFont('Helvetica', 'normal');
+        doc.setTextColor(148, 163, 184); // slate-400
+        
+        doc.setDrawColor(226, 232, 240);
+        doc.line(14, pageHeight - 12, pageWidth - 14, pageHeight - 12);
+
+        doc.text('DMS VOC System — Dokumen Rahasia & Hak Milik PT Duta Mitra Solusindo', 14, pageHeight - 7);
+        doc.text(`Halaman ${i} dari ${totalPages}`, pageWidth - 14, pageHeight - 7, { align: 'right' });
+      }
+
       doc.save(`Laporan_VOC_${ticket.voc_number}.pdf`);
-      onShowToast(`PDF report generated successfully for ${ticket.voc_number}`, 'success');
+      onShowToast(`Laporan PDF eksekutif berhasil dibuat untuk ${ticket.voc_number}`, 'success');
     } catch (error: any) {
       console.error('PDF generation error:', error);
-      onShowToast(`Failed to generate PDF: ${error.message}`, 'error');
+      onShowToast(`Gagal membuat PDF: ${error.message}`, 'error');
     }
   };
 
+  // Executive-Grade Excel (.xlsx) Generator
   const handleExportExcel = async () => {
-    if (!data) return;
-    const { ticket, timeline, approvals, feedback } = data;
-    console.log("handleExportExcel triggered for ticket:", ticket.voc_number);
-
     try {
       const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('VOC Ticket Detail');
+      workbook.creator = 'DMS VOC Executive Portal';
+      workbook.lastModifiedBy = 'PT Duta Mitra Solusindo';
+      workbook.created = new Date();
 
-      // Add Title Styling & Grid lines
-      worksheet.views = [{ showGridLines: true }];
+      const worksheet = workbook.addWorksheet('Detail Kasus VOC', {
+        views: [{ showGridLines: true }]
+      });
 
-      // Set column widths
       worksheet.columns = [
-        { key: 'colA', width: 28 },
-        { key: 'colB', width: 45 },
-        { key: 'colC', width: 28 },
-        { key: 'colD', width: 45 }
+        { key: 'colA', width: 26 },
+        { key: 'colB', width: 44 },
+        { key: 'colC', width: 26 },
+        { key: 'colD', width: 44 }
       ];
 
-      // Title rows
-      const titleRow1 = worksheet.addRow(['DUTA MITRA SOLUSINDO']);
-      titleRow1.getCell(1).font = { name: 'Inter', size: 14, bold: true, color: { argb: '1E293B' } };
-      
-      const titleRow2 = worksheet.addRow([`LAPORAN DETAIL VOICE OF CUSTOMER (VOC) - #${ticket.voc_number}`]);
-      titleRow2.getCell(1).font = { name: 'Inter', size: 11, italic: true, color: { argb: '64748B' } };
-      
-      worksheet.addRow([]); // Blank row
+      // Header Banner Row 1: Slate 900
+      const row1 = worksheet.addRow(['PT DUTA MITRA SOLUSINDO - EXECUTIVE VOC DOSSIER']);
+      row1.height = 26;
+      row1.getCell(1).font = { name: 'Segoe UI', size: 13, bold: true, color: { argb: 'FFFFFF' } };
+      row1.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '0F172A' } };
+      row1.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      worksheet.mergeCells(row1.number, 1, row1.number, 4);
 
-      // Style helper for Section Headers
-      const addSectionHeader = (title: string, colorHex = '3B82F6') => {
+      // Header Banner Row 2: Emerald 800 Subtitle
+      const row2 = worksheet.addRow([`TIKET: #${ticket.voc_number}   |   STATUS: ${getDisplayStatus(ticket.status).toUpperCase()}   |   JENIS: ${(ticket.voc_type || 'Komplain').toUpperCase()}   |   HEALTH SCORE: ${ticket.healthScore !== undefined ? ticket.healthScore : 100}%   |   DICETAK: ${new Date().toLocaleDateString('id-ID')}`]);
+      row2.height = 18;
+      row2.getCell(1).font = { name: 'Segoe UI', size: 8.5, bold: true, color: { argb: 'FFFFFF' } };
+      row2.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '047857' } };
+      row2.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      worksheet.mergeCells(row2.number, 1, row2.number, 4);
+
+      worksheet.addRow([]); // Blank spacing row
+
+      // Section Header Helper
+      const addSectionHeader = (title: string) => {
         const row = worksheet.addRow([title]);
-        row.getCell(1).font = { name: 'Inter', size: 11, bold: true, color: { argb: 'FFFFFF' } };
-        row.getCell(1).fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: colorHex }
-        };
+        row.height = 20;
+        row.getCell(1).font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FFFFFF' } };
+        row.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '1E293B' } }; // slate-800
+        row.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
         worksheet.mergeCells(row.number, 1, row.number, 4);
       };
 
-      // Helper for Label-Value rows (2 columns or 4 columns)
+      // Detail Row Helper
+      let isEvenRow = false;
       const addDetailRow = (label1: string, val1: any, label2?: string, val2?: any) => {
-        const row = worksheet.addRow(label2 ? [label1, val1, label2, val2] : [label1, val1]);
-        row.getCell(1).font = { name: 'Inter', size: 9, bold: true, color: { argb: '475569' } };
-        row.getCell(2).font = { name: 'Inter', size: 9 };
+        const row = worksheet.addRow(label2 ? [label1, val1 ?? '—', label2, val2 ?? '—'] : [label1, val1 ?? '—']);
+        row.height = 19;
+        const bgFill = isEvenRow ? 'F8FAFC' : 'FFFFFF';
+        isEvenRow = !isEvenRow;
+
+        row.getCell(1).font = { name: 'Segoe UI', size: 8.5, bold: true, color: { argb: '475569' } };
+        row.getCell(2).font = { name: 'Segoe UI', size: 8.5, color: { argb: '0F172A' } };
+        row.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgFill } };
+        row.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgFill } };
+
         if (label2) {
-          row.getCell(3).font = { name: 'Inter', size: 9, bold: true, color: { argb: '475569' } };
-          row.getCell(4).font = { name: 'Inter', size: 9 };
+          row.getCell(3).font = { name: 'Segoe UI', size: 8.5, bold: true, color: { argb: '475569' } };
+          row.getCell(4).font = { name: 'Segoe UI', size: 8.5, color: { argb: '0F172A' } };
+          row.getCell(3).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgFill } };
+          row.getCell(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgFill } };
+        } else {
+          worksheet.mergeCells(row.number, 2, row.number, 4);
         }
       };
 
-      // 1. INFORMASI VOC (STEP 1) - Open status badge color (Slate)
-      addSectionHeader('1. STEP 1 — INFORMASI VOC', '475569');
-      addDetailRow('Nomor VOC', ticket.voc_number, 'Status VOC', getDisplayStatus(ticket.status));
+      // 1. INFORMASI VOC
+      addSectionHeader('1. INFORMASI DASAR & METADATA VOC');
+      addDetailRow('Nomor Tiket', ticket.voc_number, 'Status Tiket', getDisplayStatus(ticket.status));
       addDetailRow('Jenis VOC', ticket.voc_type || 'Komplain', 'Cabang / Branch', ticket.branch);
-      addDetailRow('Tanggal Diterima', ticket.received_date ? formatDate(ticket.received_date, true) : '-', 'Jam Kejadian', ticket.received_date ? formatTimeWIB(ticket.received_date) : '-');
+      addDetailRow('Tanggal Diterima', ticket.received_date ? formatDate(ticket.received_date, true) : '—', 'Jam Kejadian', ticket.received_date ? formatTimeWIB(ticket.received_date) : '—');
       addDetailRow('Sumber Pengaduan', ticket.source, 'Prioritas', ticket.priority);
-      addDetailRow('Nama Customer', ticket.customer, 'Customer PIC', ticket.customer_pic);
-      addDetailRow('Nama Pengemudi', ticket.driver_name, 'Driver ID', ticket.driver_id);
-      addDetailRow('Lead Operasional', ticket.operation_lead, 'Jabatan PIC Follow UP', ticket.pic_followup_role || '-');
-      addDetailRow('Nama PIC Follow UP', ticket.pic_followup || '-', 'Dibuat Oleh', ticket.created_by_name || ticket.created_by || '-');
-      addDetailRow('Detail VOC', ticket.complaint_detail);
+      addDetailRow('Customer Account', ticket.customer, 'Customer PIC', ticket.customer_pic);
+      addDetailRow('Driver / Pengemudi', ticket.driver_name, 'Driver ID', ticket.driver_id);
+      addDetailRow('Operation Lead', ticket.operation_lead, 'Kategori', ticket.category);
+      addDetailRow('PIC Follow Up', ticket.pic_followup ? `${ticket.pic_followup} (${ticket.pic_followup_role || '—'})` : '—', 'Health Score', `${ticket.healthScore !== undefined ? ticket.healthScore : 100}%`);
+      addDetailRow('Detail Keluhan', ticket.complaint_detail);
       worksheet.addRow([]);
 
-      // 2. INVESTIGASI & RESOLUSI (STEP 2) - On Progress status badge color (Blue)
-      addSectionHeader('2. STEP 2 — INVESTIGASI & RESOLUSI', '2563EB');
-      addDetailRow('Validation Result', ticket.validation_result || '-');
-      addDetailRow('SMART Compliance', ticket.smart_value || '-', 'Root Cause Category', ticket.root_cause_category || '-');
-      addDetailRow('Problem ID / Issue', ticket.problem_id || '-', 'Tanggal Respon', ticket.response_date ? formatDate(ticket.response_date, true) : '-');
-      addDetailRow('Investigation Notes', ticket.investigation_notes || '-');
-      addDetailRow('Corrective Action', ticket.corrective_action || '-', 'Preventive Action', ticket.preventive_action || '-');
-      addDetailRow('Solusi Akhir', ticket.solution || '-', 'Progress Status', ticket.progress_status || '-');
-      addDetailRow('Progress Notes', ticket.progress_notes || '-');
+      // 2. INVESTIGASI & RESOLUSI
+      addSectionHeader('2. INVESTIGASI, VALIDASI & SOLUSI (CAPA)');
+      addDetailRow('Hasil Validasi', ticket.validation_result || '—', 'Kategori Akar Masalah', ticket.root_cause_category || '—');
+      addDetailRow('SMART Value Compliance', ticket.smart_value || '—', 'Problem ID / Issue', ticket.problem_id || '—');
+      addDetailRow('Tanggal Respon (SLA)', ticket.response_date ? formatDate(ticket.response_date, true) : '—', 'Progress Status', ticket.progress_status || '—');
+      addDetailRow('Catatan Investigasi', ticket.investigation_notes);
+      addDetailRow('Tindakan Korektif (CAPA)', ticket.corrective_action);
+      addDetailRow('Tindakan Preventif', ticket.preventive_action);
+      addDetailRow('Solusi Akhir Pelanggan', ticket.solution);
+      addDetailRow('Progress Notes', ticket.progress_notes);
       worksheet.addRow([]);
 
-      // 3. PENUTUPAN & BIMBINGAN (STEP 3 / CLOSING) - Complete status badge color (Green)
-      addSectionHeader('3. STEP 3 — PENUTUPAN & BIMBINGAN', '16A34A');
-      addDetailRow('Tanggal Kesepakatan Bimbingan', ticket.agreement_date ? formatDate(ticket.agreement_date) : '-', 'Tanggal Pelaksanaan Bimbingan', ticket.execution_date ? formatDate(ticket.execution_date) : '-');
-      addDetailRow('Catatan Penutupan Kasus', ticket.closing_notes || '-', 'Internal Notes', ticket.internal_notes || '-');
-      addDetailRow('Tanggal Selesai (Completion)', ticket.completion_date ? formatDate(ticket.completion_date, true) : '-');
-      worksheet.addRow([]);
-
-      // 4. REVIEW OPERASIONAL - Review status badge color (Orange)
-      addSectionHeader('4. REVIEW OPERASIONAL (INTERNAL)', 'EA580C');
-      addDetailRow('Direview Oleh (Reviewer)', ticket.reviewer_name || ticket.reviewer || '-', 'Jabatan Reviewer', ticket.reviewer ? getReviewerRole(ticket.reviewer) : '-');
-      addDetailRow('Tanggal Review', ticket.review_date ? formatDate(ticket.review_date, true) : '-', 'Rating Evaluasi Reviewer', ticket.reviewer_rating ? `${ticket.reviewer_rating}/5 Bintang` : '-');
-      addDetailRow('Catatan Review', ticket.review_notes || '-');
-      worksheet.addRow([]);
-
-      // 5. CUSTOMER FEEDBACK VERIFICATION - Done status badge color (Emerald)
-      addSectionHeader('5. CUSTOMER FEEDBACK VERIFICATION (CSAT)', '047857');
-      if (feedback || ticket.rating) {
-        addDetailRow('Rating Kepuasan Pelanggan', `${ticket.rating || feedback?.rating || 'N/A'}/5 Bintang`, 'PIC Customer', feedback?.customer_pic || ticket.customer_pic || 'N/A');
-        addDetailRow('Tanggal Feedback', feedback?.submitted_at ? formatDate(feedback.submitted_at, true) : (ticket.updated_at ? formatDate(ticket.updated_at, true) : 'N/A'), 'Komentar Pelanggan', ticket.feedback_comment || feedback?.comment || 'N/A');
-      } else {
-        worksheet.addRow(['Umpan balik sedang menunggu tindakan pelanggan atau belum tersedia.']);
+      // 3. PENUTUPAN & EVALUASI
+      addSectionHeader('3. PENUTUPAN & EVALUASI BIMBINGAN DRIVER');
+      addDetailRow('Tanggal Kesepakatan', ticket.agreement_date ? formatDate(ticket.agreement_date) : '—', 'Tanggal Pelaksanaan', ticket.execution_date ? formatDate(ticket.execution_date) : '—');
+      addDetailRow('Tanggal Selesai (Completion)', ticket.completion_date ? formatDate(ticket.completion_date, true) : '—', 'Catatan Penutupan', ticket.closing_notes || '—');
+      if (ticket.internal_notes) {
+        addDetailRow('Catatan Internal', ticket.internal_notes);
       }
       worksheet.addRow([]);
 
-      // 6. WORKFLOW TIMELINE LOGS
-      const timelineHeader = worksheet.addRow(['6. WORKFLOW TIMELINE LOGS']);
-      timelineHeader.getCell(1).font = { name: 'Inter', size: 11, bold: true, color: { argb: 'FFFFFF' } };
-      timelineHeader.getCell(1).fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: '0F766E' } // Deep Teal
-      };
-      worksheet.mergeCells(timelineHeader.number, 1, timelineHeader.number, 4);
+      // 4. REVIEW MANAJEMEN & CSAT
+      addSectionHeader('4. REVIEW OPERASIONAL & KEPUASAN PELANGGAN (CSAT)');
+      addDetailRow('Direview Oleh', ticket.reviewer_name || ticket.reviewer || '—', 'Jabatan Reviewer', ticket.reviewer ? getReviewerRole(ticket.reviewer) : '—');
+      addDetailRow('Tanggal Review', ticket.review_date ? formatDate(ticket.review_date, true) : '—', 'Evaluasi Reviewer', ticket.reviewer_rating ? `${ticket.reviewer_rating}/5 Bintang` : '—');
+      addDetailRow('Catatan Reviewer', ticket.review_notes);
+      const ratingVal = ticket.rating || feedback?.rating;
+      addDetailRow('Rating CSAT Pelanggan', ratingVal ? `${ratingVal}/5 Bintang` : 'Menunggu Feedback', 'PIC Customer Feedback', feedback?.customer_pic || ticket.customer_pic || '—');
+      addDetailRow('Komentar Pelanggan', ticket.feedback_comment || feedback?.comment || '—');
+      worksheet.addRow([]);
 
-      const subHeader = worksheet.addRow(['Timestamp', 'User', 'Action', 'Notes']);
+      // 5. WORKFLOW TIMELINE LOGS
+      addSectionHeader('5. WORKFLOW TIMELINE LOGS');
+      const subHeader = worksheet.addRow(['Waktu & Tanggal', 'Pengguna', 'Aksi / Tahap', 'Catatan Detail']);
+      subHeader.height = 19;
       subHeader.eachCell(cell => {
-        cell.font = { name: 'Inter', size: 9, bold: true, color: { argb: '1E293B' } };
-        cell.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'E2E8F0' }
-        };
+        cell.font = { name: 'Segoe UI', size: 8.5, bold: true, color: { argb: 'FFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '334155' } }; // slate-700
       });
 
       if (effectiveTimeline && effectiveTimeline.length > 0) {
         effectiveTimeline.forEach((item: any) => {
-          worksheet.addRow([
+          const tRow = worksheet.addRow([
             item.timestamp ? formatDate(item.timestamp, true) : '',
             item.user || '',
             item.activity || item.action || '',
             item.comment || item.notes || ''
           ]);
+          tRow.height = 18;
+          tRow.eachCell(cell => {
+            cell.font = { name: 'Segoe UI', size: 8.5 };
+          });
         });
       } else {
-        worksheet.addRow(['Tidak ada entri log linimasa yang terdaftar.']);
+        worksheet.addRow(['Tidak ada entri log linimasa.']);
       }
-      worksheet.addRow([]);
 
-      // Add borders and alignments to cells
+      // Add borders
       worksheet.eachRow(row => {
         row.eachCell(cell => {
-          if (!cell.font) cell.font = { name: 'Inter', size: 9 };
+          if (!cell.font) cell.font = { name: 'Segoe UI', size: 8.5 };
           cell.border = {
-            top: { style: 'thin', color: { argb: 'F1F5F9' } },
-            left: { style: 'thin', color: { argb: 'F1F5F9' } },
-            bottom: { style: 'thin', color: { argb: 'F1F5F9' } },
-            right: { style: 'thin', color: { argb: 'F1F5F9' } }
+            top: { style: 'thin', color: { argb: 'E2E8F0' } },
+            left: { style: 'thin', color: { argb: 'E2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'E2E8F0' } },
+            right: { style: 'thin', color: { argb: 'E2E8F0' } }
           };
         });
       });
 
-      // Write to a buffer and trigger browser download
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Laporan_Detail_VOC_${ticket.voc_number}.xlsx`;
+      link.download = `Laporan_Eksekutif_VOC_${ticket.voc_number}.xlsx`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
 
-      onShowToast(`Detail Laporan Excel VOC berhasil dibuat untuk ${ticket.voc_number}`, 'success');
+      onShowToast(`Laporan Excel eksekutif berhasil dibuat untuk ${ticket.voc_number}`, 'success');
     } catch (err: any) {
       console.error('Error exporting Excel:', err);
       onShowToast(`Gagal mengekspor Excel: ${err.message}`, 'error');
     }
   };
-
-  if (!data) {
-    return (
-      <div className="py-24 text-center text-slate-400 bg-white rounded-3xl border border-slate-100">
-        <AlertOctagon className="w-8 h-8 mx-auto text-amber-500 mb-2" />
-        <span className="text-xs font-semibold block">The requested VOC ticket record could not be found.</span>
-        <button
-          onClick={() => onNavigate('registry')}
-          className="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold border border-slate-200"
-        >
-          Back to VOC Registry
-        </button>
-      </div>
-    );
-  }
-
-  const { ticket, timeline, approvals, feedback, slaConfig } = data;
-
-  // Effective timeline items with fallbacks & normalized keys
-  const effectiveTimeline = React.useMemo(() => {
-    const items: Array<{
-      id?: string;
-      timestamp: string;
-      user: string;
-      activity: string;
-      comment: string;
-      rating?: number | null;
-    }> = [];
-
-    if (timeline && timeline.length > 0) {
-      timeline.forEach((t: any, idx: number) => {
-        let ratingVal = t.rating || null;
-        if (!ratingVal && t.comment) {
-          const match = t.comment.match(/Rating\s*(\d)\/5/i);
-          if (match) ratingVal = parseInt(match[1], 10);
-        }
-        const rawUser = t.user || t.user_name || t.created_by || 'System';
-        items.push({
-          id: t.id || `tl-${idx}`,
-          timestamp: t.timestamp || t.created_at || new Date().toISOString(),
-          user: resolveUserFullName(rawUser),
-          activity: t.activity || t.action || 'Workflow Log',
-          comment: t.comment || t.notes || '',
-          rating: ratingVal
-        });
-      });
-    } else if (ticket) {
-      // Fallback: construct milestone history if timeline array is empty
-      if (ticket.created_at || ticket.received_date) {
-        items.push({
-          id: 'ms-created',
-          timestamp: ticket.created_at || ticket.received_date,
-          user: resolveUserFullName(ticket.created_by_name || ticket.created_by || 'System'),
-          activity: 'VOC Registered / Created',
-          comment: `Complaint registered under branch ${ticket.branch || '-'}. Source: ${ticket.source || '-'}.`
-        });
-      }
-      if (ticket.response_date) {
-        items.push({
-          id: 'ms-response',
-          timestamp: ticket.response_date,
-          user: resolveUserFullName(ticket.assigned_coordinator || ticket.operation_lead || 'System'),
-          activity: 'Investigation & Action Plan',
-          comment: `Assigned coordinator: ${resolveUserFullName(ticket.assigned_coordinator) || '-'}. Issue: ${ticket.problem_id || '-'}. Root cause: ${ticket.root_cause_category || '-'}.`
-        });
-      }
-      if (ticket.completion_date) {
-        items.push({
-          id: 'ms-completion',
-          timestamp: ticket.completion_date,
-          user: resolveUserFullName(ticket.operation_lead || 'System'),
-          activity: 'VOC Action Completed',
-          comment: `Corrective action executed: "${ticket.corrective_action || '-'}"`
-        });
-      }
-      if (ticket.review_date) {
-        items.push({
-          id: 'ms-review',
-          timestamp: ticket.review_date,
-          user: resolveUserFullName(ticket.reviewer_name || ticket.reviewer || 'Reviewer'),
-          activity: 'Review Completed',
-          comment: `Reviewed ${ticket.reviewer_rating ? `with Rating ${ticket.reviewer_rating}/5` : 'and Approved'}. Review notes: "${ticket.review_notes || 'Approved'}"`,
-          rating: ticket.reviewer_rating
-        });
-      }
-      if (ticket.feedback && ticket.feedback.submitted_at) {
-        items.push({
-          id: 'ms-feedback',
-          timestamp: ticket.feedback.submitted_at,
-          user: resolveUserFullName(ticket.feedback.customer_pic || ticket.customer_pic || 'Customer'),
-          activity: 'Customer Feedback Submitted',
-          comment: `Customer rating: ${ticket.feedback.rating}/5. Comment: "${ticket.feedback.comment || ticket.feedback_comment || '-'}"`,
-          rating: ticket.feedback.rating
-        });
-      } else if (ticket.rating && !ticket.feedback) {
-        items.push({
-          id: 'ms-feedback-direct',
-          timestamp: ticket.updated_at || ticket.completion_date || new Date().toISOString(),
-          user: resolveUserFullName(ticket.customer_pic || 'Customer'),
-          activity: 'Customer Feedback Submitted',
-          comment: `Customer rating: ${ticket.rating}/5. Comment: "${ticket.feedback_comment || '-'}"`,
-          rating: ticket.rating
-        });
-      }
-    }
-
-    return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  }, [timeline, ticket, resolveUserFullName]);
 
   // Active status step calculation for visual stepper
   const activeIndex = getStatusStepIndex(ticket.status);
@@ -773,31 +759,35 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
     statusBadgeStyle = 'bg-emerald-50 text-emerald-700 border-emerald-200';
   }
 
-  // Modern Enterprise UI Reusable Field Renderers
-  const InfoField = ({ label, value, fullWidth = false }: { label: string; value: React.ReactNode; fullWidth?: boolean }) => (
-    <div className={`space-y-1 ${fullWidth ? 'col-span-1 md:col-span-2' : ''}`}>
+  // Executive-Grade Reusable Field Renderers
+  const InfoField = ({ label, value, fullWidth = false, className = '' }: { label: string; value: React.ReactNode; fullWidth?: boolean; className?: string }) => (
+    <div className={`space-y-0.5 ${fullWidth ? 'col-span-full' : ''} ${className}`}>
       <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
         {label}
       </span>
-      <div className="text-slate-800 text-xs font-semibold leading-relaxed">
-        {value !== undefined && value !== null && value !== '' ? value : <span className="text-slate-300">—</span>}
+      <div className="text-slate-800 text-xs font-semibold leading-snug">
+        {value !== undefined && value !== null && value !== '' ? value : <span className="text-slate-300 font-normal">—</span>}
       </div>
     </div>
   );
 
-  const TextBoxField = ({ label, value }: { label: string; value: string | null | undefined }) => (
-    <div className="col-span-1 md:col-span-2 space-y-1.5">
+  const TextBoxField = ({ label, value, highlight = false }: { label: string; value: string | null | undefined; highlight?: boolean }) => (
+    <div className="space-y-1">
       <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
         {label}
       </span>
-      <div className="p-3.5 bg-slate-50/50 border border-slate-100 rounded-xl text-xs text-slate-700 leading-relaxed whitespace-pre-wrap font-normal">
-        {value && value.trim() ? value : <span className="text-slate-300 italic">—</span>}
+      <div className={`p-2.5 rounded-xl text-xs leading-relaxed whitespace-pre-wrap ${
+        highlight 
+          ? 'bg-blue-50/50 border border-blue-100 text-blue-950 font-normal' 
+          : 'bg-slate-50/70 border border-slate-200/70 text-slate-700 font-normal'
+      }`}>
+        {value && value.trim() ? value : <span className="text-slate-300 italic font-normal">—</span>}
       </div>
     </div>
   );
 
   return (
-    <div className="space-y-6 font-sans print:bg-white print:p-0 print:space-y-4">
+    <div className="space-y-4 font-sans print:bg-white print:p-0 print:space-y-4">
       {/* Printable page styling injection */}
       <style>{`
         @media print {
@@ -826,16 +816,16 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
       `}</style>
 
       {/* Control Actions Header (Hidden during Print) */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-100 shadow-xs no-print">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-3.5 md:p-4 rounded-2xl border border-slate-200/80 shadow-xs no-print">
         <button
           onClick={() => onNavigate('registry')}
-          className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl border border-slate-200 transition-colors flex items-center gap-2 text-xs font-bold"
+          className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl border border-slate-200 transition-colors flex items-center gap-2 text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to VOC Registry
         </button>
 
-        <div className="flex gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {/* Active Workflow Action Button */}
           {(() => {
             const norm = ticket.status ? ticket.status.toUpperCase() : 'OPEN';
@@ -846,7 +836,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                     setApprovalDecision('Approve');
                     setApprovalComment('');
                   }}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-100 flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-100 flex items-center gap-1.5 cursor-pointer"
                 >
                   <Shield className="w-3.5 h-3.5" />
                   Review VOC
@@ -858,7 +848,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
 
           <button
             onClick={handlePrint}
-            className="flex-1 sm:flex-initial px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-100 flex items-center justify-center gap-1.5"
+            className="flex-1 sm:flex-initial px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-100 flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             Print Case
@@ -866,7 +856,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
 
           <button
             onClick={handleExportPDF}
-            className="flex-1 sm:flex-initial px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <FileText className="w-4 h-4 text-rose-500" />
             Export PDF
@@ -874,7 +864,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
 
           <button
             onClick={handleExportExcel}
-            className="flex-1 sm:flex-initial px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
             Export Excel
@@ -882,663 +872,552 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
         </div>
       </div>
 
-      {/* Redesigned Vertical Single-Flow Layout Area */}
-      <div id="print-area" className="bg-white p-6 md:p-10 rounded-3xl border border-slate-100 shadow-sm space-y-8">
+      {/* Redesigned 2-Column Command Detail Layout */}
+      <div id="print-area" className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 print:p-0 print:border-none print:shadow-none">
         
-        {/* 1. HEADER SECTION */}
-        <div className="space-y-6 pb-6 border-b border-slate-100">
-          <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
-            <div className="space-y-1.5">
-              <span className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-[10px] font-black uppercase border border-blue-100 tracking-wider">
-                DUTA MITRA SOLUSINDO VOC COOP
-              </span>
-              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-                {ticket.voc_number}
-              </h1>
+        {/* EXECUTIVE COMMAND HEADER */}
+        <div className="pb-4 border-b border-slate-150">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 bg-slate-900 text-white rounded text-[10px] font-black uppercase tracking-wider">
+                  DMS VOC DOSSIER
+                </span>
+                <span className={`px-2.5 py-0.5 border rounded-full text-[10px] font-bold uppercase tracking-wider ${statusBadgeStyle}`}>
+                  Status: {getDisplayStatus(ticket.status)}
+                </span>
+                <span className={`px-2.5 py-0.5 border rounded-full text-[10px] font-bold uppercase tracking-wider ${vocTypeBadgeStyle}`}>
+                  Jenis: {vocTypeVal}
+                </span>
+                <span className={`px-2.5 py-0.5 border rounded-full text-[10px] font-bold uppercase tracking-wider ${priorityBadge}`}>
+                  Prioritas {priorityText}
+                </span>
+              </div>
+              
+              <div className="flex items-baseline gap-3">
+                <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight font-mono">
+                  #{ticket.voc_number}
+                </h1>
+                <span className="text-xs text-slate-500 font-bold hidden sm:inline">
+                  {ticket.customer ? `• ${ticket.customer}` : ''} {ticket.branch ? `(${ticket.branch})` : ''}
+                </span>
+              </div>
             </div>
-            
-            <div className="flex items-center gap-2 font-bold no-print text-[11px] text-slate-400">
-              <span>Health Score:</span>
-              <span className={`text-base font-black ${ticket.healthScore && ticket.healthScore < 60 ? 'text-rose-500' : 'text-emerald-500'}`}>
-                {ticket.healthScore || 100}%
-              </span>
-            </div>
-          </div>
 
-          {/* Stepper Horizontal (5 Statuses) */}
-          <div className="py-4 border-t border-b border-slate-50/80 no-print">
-            <div className="flex items-center justify-between relative max-w-2xl mx-auto px-4">
-              {/* Stepper Progress bar background */}
-              <div className="absolute top-1/2 left-4 right-4 h-0.5 bg-slate-100 -translate-y-1/2 z-0" />
-              <div 
-                className="absolute top-1/2 left-4 h-0.5 bg-blue-500 -translate-y-1/2 transition-all duration-500 z-0" 
-                style={{ width: `${(activeIndex / 4) * 88}%` }}
-              />
-
-              {stepsList.map((step, idx) => {
-                const isCompleted = idx < activeIndex;
-                const isActive = idx === activeIndex;
-
-                return (
-                  <div key={step.key} className="flex flex-col items-center relative z-10">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 text-xs font-bold transition-all duration-300 ${
-                      isCompleted ? 'bg-emerald-500 border-emerald-500 text-white' :
-                      isActive ? 'bg-blue-600 border-blue-600 text-white ring-4 ring-blue-50' :
-                      'bg-white border-slate-200 text-slate-400'
-                    }`}>
-                      {isCompleted ? (
-                        <CheckCircle2 className="w-4 h-4 text-white" />
-                      ) : (
-                        <span>{idx + 1}</span>
-                      )}
-                    </div>
-                    <span className={`text-[11px] mt-1.5 font-bold tracking-tight transition-all duration-300 ${
-                      isActive ? 'text-blue-600 font-extrabold' :
-                      isCompleted ? 'text-slate-700 font-bold' :
-                      'text-slate-400 font-medium'
-                    }`}>
-                      {step.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Stepper bottom metadata: Badges and Brief Info row */}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-semibold bg-slate-50/50 p-3.5 rounded-2xl border border-slate-100">
-            <span className={`px-2.5 py-0.5 border rounded-full text-[10px] font-bold uppercase tracking-wider ${priorityBadge}`}>
-              Priority: {priorityText}
-            </span>
-            
-            <span className={`px-2.5 py-0.5 border rounded-full text-[10px] font-bold uppercase tracking-wider ${statusBadgeStyle}`}>
-              Status: {getDisplayStatus(ticket.status)}
-            </span>
-
-            <span className={`px-2.5 py-0.5 border rounded-full text-[10px] font-bold uppercase tracking-wider ${vocTypeBadgeStyle}`}>
-              Jenis VOC: {vocTypeVal}
-            </span>
-
-            <span className="text-slate-300 hidden md:inline">•</span>
-
-            <div className="flex flex-wrap items-center gap-y-1 gap-x-4">
-              <span>Customer: <strong className="text-slate-700">{ticket.customer || '—'}</strong></span>
-              <span className="text-slate-200">•</span>
-              <span>Cabang: <strong className="text-slate-700">{ticket.branch || '—'}</strong></span>
-              <span className="text-slate-200">•</span>
-              <span>Sumber: <strong className="text-slate-700">{ticket.source || '—'}</strong></span>
+            {/* Health Score Pill Widget */}
+            <div className="flex items-center gap-3 bg-slate-50/80 border border-slate-200/70 px-4 py-2 rounded-xl no-print shrink-0">
+              <div className="text-right">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Health Index</span>
+                <span className="text-xs font-bold text-slate-600">
+                  {(ticket.healthScore || 100) >= 80 ? '🟢 Prima' : (ticket.healthScore || 100) >= 60 ? '🟡 Perhatian' : '🔴 Kritis'}
+                </span>
+              </div>
+              <div className="h-8 w-px bg-slate-200" />
+              <div className="text-center">
+                <span className={`text-2xl font-black font-mono leading-none ${
+                  (ticket.healthScore || 100) >= 80 ? 'text-emerald-600' :
+                  (ticket.healthScore || 100) >= 60 ? 'text-amber-600' : 'text-rose-600'
+                }`}>
+                  {ticket.healthScore !== undefined ? ticket.healthScore : 100}%
+                </span>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* 2. SECTION: STEP 1 — INFORMASI VOC */}
-        <div className="space-y-5 pb-8 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-slate-500 shrink-0" />
-            <h2 className="text-base font-bold text-slate-800 tracking-tight">
-              STEP 1 — INFORMASI VOC
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
-            <InfoField label="Jenis VOC" value={ticket.voc_type || 'Komplain'} />
-            <InfoField label="Cabang / Branch" value={ticket.branch} />
-            <InfoField label="Tanggal Diterima" value={ticket.received_date ? formatDate(ticket.received_date, true) : '—'} />
-            <InfoField label="Jam Kejadian" value={ticket.received_date ? formatTimeWIB(ticket.received_date) : '—'} />
-            <InfoField label="Sumber Pengaduan" value={ticket.source} />
-            <InfoField label="Customer Account" value={ticket.customer} />
-            <InfoField label="Customer PIC" value={ticket.customer_pic} />
-            <InfoField label="Driver / Pengemudi" value={ticket.driver_name ? `${ticket.driver_name} (ID: ${ticket.driver_id || '—'})` : '—'} />
-            <InfoField label="Operation Lead" value={ticket.operation_lead} />
-            <InfoField label="Kategori" value={ticket.category} />
-            <InfoField label="Prioritas" value={ticket.priority} />
-            <InfoField label="PIC Follow Up" value={ticket.pic_followup ? `${ticket.pic_followup} (${ticket.pic_followup_role || '—'})` : '—'} />
+        {/* 2-COLUMN EXECUTIVE GRID */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          
+          {/* KOLOM KIRI (KONTEN UTAMA KASUS, lg:col-span-7 xl:col-span-8 space-y-4) */}
+          <div className="lg:col-span-7 xl:col-span-8 space-y-4">
             
-            <TextBoxField label="Detail VOC Pelanggan" value={ticket.complaint_detail} />
-
-            {/* Lampiran Bukti */}
-            <div className="col-span-1 md:col-span-2 space-y-1.5">
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                Lampiran Bukti
-              </span>
-              {ticket.attachment_url ? (
-                <div className="p-3 bg-white rounded-xl border border-slate-200/60 flex items-center justify-between gap-3 shadow-2xs max-w-md">
-                  <div className="flex items-center gap-3 overflow-hidden">
-                    {ticket.attachment_url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || ticket.attachment_url.startsWith('data:image') ? (
-                      <button
-                        type="button"
-                        onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
-                        className="shrink-0 group relative block cursor-pointer"
-                        title="Klik untuk memperbesar gambar"
-                      >
-                        <img
-                          src={formatAttachmentUrl(ticket.attachment_url)}
-                          alt="Lampiran"
-                          referrerPolicy="no-referrer"
-                          onError={() => setImageLoadError(true)}
-                          className="w-10 h-10 rounded-lg object-cover border border-slate-200 group-hover:opacity-85 transition-opacity"
-                        />
-                      </button>
-                    ) : (
-                      <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500 shrink-0">
-                        <FileText className="w-5 h-5" />
-                      </div>
-                    )}
-                    <div className="text-left overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
-                        className="text-xs text-blue-600 font-bold hover:underline truncate block text-left cursor-pointer"
-                      >
-                        {ticket.attachment_url.split('/').pop() || 'Lihat Lampiran'}
-                      </button>
-                      <span className="text-[10px] text-slate-400 block mt-0.5">Format: Dokumen / Gambar</span>
-                    </div>
+            {/* CARD 1: INFORMASI DASAR & KELUHAN (STEP 1) */}
+            <div className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3.5 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black text-xs">
+                    1
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Informasi Tiket & Keluhan Pelanggan
+                  </h2>
+                </div>
+                <div className="text-[11px] text-slate-400 font-medium">
+                  {ticket.received_date ? formatDate(ticket.received_date, true) : '—'}
+                </div>
+              </div>
+
+              {/* Rapat 4-Kolom Metadata Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                <InfoField label="Customer Account" value={ticket.customer} />
+                <InfoField label="Customer PIC" value={ticket.customer_pic} />
+                <InfoField label="Cabang / Branch" value={ticket.branch} />
+                <InfoField label="Sumber Pengaduan" value={ticket.source} />
+                <InfoField label="Driver / Pengemudi" value={ticket.driver_name ? `${ticket.driver_name} (ID: ${ticket.driver_id || '—'})` : '—'} />
+                <InfoField label="Operation Lead" value={ticket.operation_lead} />
+                <InfoField label="Kategori Keluhan" value={ticket.category} />
+                <InfoField label="PIC Follow Up" value={ticket.pic_followup ? `${ticket.pic_followup} (${ticket.pic_followup_role || '—'})` : '—'} />
+              </div>
+
+              {/* Detail Keluhan Pelanggan */}
+              <div className="pt-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
+                  Ringkasan / Detail Masalah Pelanggan
+                </span>
+                <div className="p-3 bg-slate-50/70 border border-slate-200/70 rounded-xl text-xs text-slate-800 leading-relaxed font-normal whitespace-pre-wrap">
+                  {ticket.complaint_detail && ticket.complaint_detail.trim() ? ticket.complaint_detail : <span className="text-slate-300 italic">—</span>}
+                </div>
+              </div>
+
+              {/* Lampiran Bukti Mini Widget */}
+              <div className="pt-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
+                  Bukti Lampiran
+                </span>
+                {ticket.attachment_url ? (
+                  <div className="p-2.5 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between gap-3 max-w-md">
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      {ticket.attachment_url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || ticket.attachment_url.startsWith('data:image') ? (
+                        <button
+                          type="button"
+                          onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                          className="shrink-0 group relative block cursor-pointer"
+                          title="Klik untuk memperbesar gambar"
+                        >
+                          <img
+                            src={formatAttachmentUrl(ticket.attachment_url)}
+                            alt="Lampiran"
+                            referrerPolicy="no-referrer"
+                            onError={() => setImageLoadError(true)}
+                            className="w-9 h-9 rounded-lg object-cover border border-slate-200 group-hover:opacity-85 transition-opacity"
+                          />
+                        </button>
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500 shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="text-left overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                          className="text-xs text-blue-600 font-bold hover:underline truncate block text-left cursor-pointer"
+                        >
+                          {ticket.attachment_url.split('/').pop() || 'Lihat Lampiran'}
+                        </button>
+                        <span className="text-[10px] text-slate-400 block">Dokumen / Foto Pendukung</span>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
-                      className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-lg border border-blue-100 transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       Preview
                     </button>
                   </div>
-                </div>
-              ) : (
-                <div className="text-xs text-slate-400 font-semibold italic">—</div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. SECTION: STEP 2 — INVESTIGASI & RESOLUSI */}
-        <div className="space-y-5 pb-8 border-b border-slate-100">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Award className="w-5 h-5 text-slate-500 shrink-0" />
-              <h2 className="text-base font-bold text-slate-800 tracking-tight">
-                STEP 2 — INVESTIGASI & RESOLUSI
-              </h2>
-            </div>
-            {ticket.response_date && (
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-                <Clock className="w-3.5 h-3.5" />
-                <span>Response Date: <strong className="text-slate-600 font-bold">{formatDate(ticket.response_date, true)}</strong></span>
+                ) : (
+                  <div className="text-xs text-slate-400 italic font-medium">Tidak ada berkas lampiran terunggah.</div>
+                )}
               </div>
-            )}
-          </div>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
-            <InfoField label="Hasil Validasi" value={
-              ticket.validation_result ? (
-                <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${
-                  ticket.validation_result === 'VALID' ? 'bg-emerald-50 text-emerald-700 border border-emerald-150' : 'bg-rose-50 text-rose-700 border border-rose-150'
-                }`}>
-                  {ticket.validation_result}
-                </span>
-              ) : '—'
-            } />
-            <InfoField label="Kategori Akar Masalah" value={ticket.root_cause_category} />
-            <InfoField label="SMART Value Compliance" value={
-              ticket.smart_value ? (
-                <span className="font-extrabold text-slate-700 flex items-center gap-1">
-                  {ticket.smart_value === 'Sehat' && '🟢'}
-                  {ticket.smart_value === 'Melayani' && '🔵'}
-                  {ticket.smart_value === 'Ahli' && '🟣'}
-                  {ticket.smart_value === 'Rapi' && '🟠'}
-                  {ticket.smart_value === 'Terpercaya' && '🟡'}
-                  {ticket.smart_value}
-                </span>
-              ) : '—'
-            } />
-            <InfoField label="Progress Status" value={ticket.progress_status || '—'} />
-
-            <TextBoxField label="Catatan Investigasi & Temuan Lapangan" value={ticket.investigation_notes} />
-            <TextBoxField label="Tindakan Korektif (Corrective Action)" value={ticket.corrective_action} />
-            <TextBoxField label="Tindakan Preventif (Preventive Action)" value={ticket.preventive_action} />
-            <TextBoxField label="Solusi Akhir Pelanggan" value={ticket.solution} />
-            <TextBoxField label="Catatan Perkembangan (Progress Notes)" value={ticket.progress_notes} />
-          </div>
-        </div>
-
-        {/* 4. SECTION: STEP 3 — PENUTUPAN */}
-        {(() => {
-          const isStep3Dimmed = activeIndex < 2; // Stepper index < 2 means Open or On Progress
-          return (
-            <div className={`space-y-5 pb-8 border-b border-slate-100 transition-opacity duration-300 ${isStep3Dimmed ? 'opacity-60' : ''}`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            {/* CARD 2: INVESTIGASI & CAPA (STEP 2) */}
+            <div className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3.5 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between border-b border-slate-100 pb-2.5 gap-2">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-slate-500 shrink-0" />
-                  <h2 className="text-base font-bold text-slate-800 tracking-tight flex items-center gap-2">
-                    STEP 3 — PENUTUPAN
-                    {isStep3Dimmed && <span className="text-[10px] text-slate-400 font-normal normal-case">(Pending)</span>}
+                  <div className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-black text-xs">
+                    2
+                  </div>
+                  <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Investigasi & Tindakan Korektif (CAPA)
                   </h2>
                 </div>
-                {!isStep3Dimmed && ticket.completion_date && (
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>Completion Date: <strong className="text-slate-600 font-bold">{formatDate(ticket.completion_date, true)}</strong></span>
+                {ticket.response_date && (
+                  <div className="flex items-center gap-1 text-[11px] text-slate-500 font-medium">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Respon: <strong>{formatDate(ticket.response_date, true)}</strong></span>
                   </div>
                 )}
               </div>
 
-              {isStep3Dimmed ? (
-                <div className="p-4 bg-slate-50/50 border border-slate-100 rounded-xl text-xs text-slate-400 font-semibold flex items-center gap-2">
-                  <span>🔒 Belum mencapai tahap ini. Selesaikan investigasi dan tindakan korektif terlebih dahulu.</span>
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
+              {/* Strip Validasi & SMART Value */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50/50 p-2.5 rounded-xl border border-slate-100">
                 <InfoField 
-                  label="Tanggal Kesepakatan Bimbingan Customer (Coaching Agreement Date)" 
-                  value={(!isStep3Dimmed && ticket.agreement_date) ? formatDate(ticket.agreement_date) : '—'} 
-                />
-                <InfoField 
-                  label="Tanggal Pelaksanaan Bimbingan (Coaching Execution Date)" 
-                  value={(!isStep3Dimmed && ticket.execution_date) ? formatDate(ticket.execution_date) : '—'} 
-                />
-                
-                <TextBoxField 
-                  label="Catatan Penutupan Kasus" 
-                  value={isStep3Dimmed ? '—' : ticket.closing_notes} 
-                />
-              </div>
-
-              {/* Catatan Internal (HANYA terlihat untuk role Administrator atau Operation Lead) */}
-              {(user?.role === 'Administrator' || user?.role === 'Operation Lead') && (
-                <div className="mt-4 p-4 bg-amber-50/70 rounded-2xl border border-amber-200/80 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-amber-900 uppercase tracking-wider">
-                    <Shield className="w-4 h-4 text-amber-700 shrink-0" />
-                    <span>Catatan Internal (Khusus Administrator & Operation Lead)</span>
-                  </div>
-                  <div className="p-3 bg-white rounded-xl border border-amber-200/80 text-xs font-medium text-slate-800 whitespace-pre-wrap shadow-2xs">
-                    {ticket.internal_notes || <span className="text-slate-400 italic">Tidak ada catatan internal.</span>}
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })()}
-
-        {/* 5. SECTION: REVIEW */}
-        {(() => {
-          const isReviewDimmed = activeIndex < 3; // Stepper index < 3 means Open, On Progress, or Complete
-          return (
-            <div className={`space-y-5 pb-8 border-b border-slate-100 transition-opacity duration-300 ${isReviewDimmed ? 'opacity-60' : ''}`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Shield className="w-5 h-5 text-slate-500 shrink-0" />
-                  <h2 className="text-base font-bold text-slate-800 tracking-tight flex items-center gap-2">
-                    REVIEW OPERASIONAL
-                    {isReviewDimmed && <span className="text-[10px] text-slate-400 font-normal normal-case">(Pending)</span>}
-                  </h2>
-                </div>
-                {!isReviewDimmed && ticket.review_date && (
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>Review Date: <strong className="text-slate-600 font-bold">{formatDate(ticket.review_date, true)}</strong></span>
-                  </div>
-                )}
-              </div>
-
-              {isReviewDimmed ? (
-                <div className="p-4 bg-slate-50/50 border border-slate-100 rounded-xl text-xs text-slate-400 font-semibold flex items-center gap-2">
-                  <span>🔒 Menunggu review. Detail peninjauan operasional akan tersedia setelah diajukan oleh Operation Lead.</span>
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
-                <InfoField 
-                  label="Direview Oleh" 
-                  value={isReviewDimmed ? '—' : (ticket.reviewer_name || ticket.reviewer || '—')} 
-                />
-                <InfoField 
-                  label="Jabatan / Role Reviewer" 
-                  value={isReviewDimmed ? '—' : (ticket.reviewer ? getReviewerRole(ticket.reviewer) : '—')} 
-                />
-                <InfoField 
-                  label="Tanggal Review" 
-                  value={(!isReviewDimmed && ticket.review_date) ? formatDate(ticket.review_date) : '—'} 
-                />
-                
-                <TextBoxField 
-                  label="Catatan Tinjauan Operasional" 
-                  value={isReviewDimmed ? '—' : ticket.review_notes} 
-                />
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* 6. SECTION: EVALUATION & CUSTOMER FEEDBACK */}
-        {(() => {
-          const isFeedbackDimmed = activeIndex < 4; // Stepper index < 4 means Status is not Done
-          const reviewerRatingScore = ticket.reviewer_rating || (ticket.review_date ? 5 : 0);
-          const customerRatingScore = ticket.rating || feedback?.rating || 0;
-
-          return (
-            <div className={`space-y-5 pb-8 border-b border-slate-100 transition-opacity duration-300 ${isFeedbackDimmed ? 'opacity-60' : ''}`}>
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2">
-                  <Star className="w-5 h-5 text-amber-500 shrink-0" />
-                  <h2 className="text-base font-bold text-slate-800 tracking-tight flex items-center gap-2">
-                    PENILAIAN EVALUASI OPERASIONAL & FEEDBACK PELANGGAN
-                    {isFeedbackDimmed && <span className="text-[10px] text-slate-400 font-normal normal-case">(Menunggu Tahap Review / Closing)</span>}
-                  </h2>
-                </div>
-              </div>
-
-              {isFeedbackDimmed ? (
-                <div className="p-4 bg-slate-50/50 border border-slate-100 rounded-xl text-xs text-slate-400 font-semibold flex items-center gap-2">
-                  <span>🔒 Penilaian evaluasi oleh Reviewer & link feedback pelanggan akan aktif saat tahap Review / DONE.</span>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {/* DUAL RATING CARDS GRID */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    
-                    {/* CARD 1: EVALUASI REVIEWER (INTERNAL) */}
-                    <div className="bg-amber-50/40 p-4 rounded-2xl border border-amber-200/80 flex flex-col justify-between space-y-3 text-xs">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between pb-2 border-b border-amber-200/60">
-                          <span className="text-[11px] uppercase text-amber-900 font-extrabold tracking-wide flex items-center gap-1.5">
-                            <Shield className="w-3.5 h-3.5 text-amber-600" />
-                            Evaluasi Reviewer (Internal)
-                          </span>
-                          {ticket.reviewer_rating ? (
-                            <span className="font-extrabold text-amber-900 bg-amber-100/90 px-2 py-0.5 rounded-full text-[10px] border border-amber-200">
-                              {ticket.reviewer_rating}/5 Stars
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-slate-500 font-semibold">
-                              {ticket.review_date ? 'Approved ✓' : 'Belum Direview'}
-                            </span>
-                          )}
-                        </div>
-
-                        {ticket.reviewer_rating ? (
-                          <div className="flex items-center gap-2 py-1">
-                            <div className="flex text-amber-500 text-base">
-                              {Array.from({ length: 5 }).map((_, i) => (
-                                <span key={i}>{i < (ticket.reviewer_rating || 0) ? '★' : '☆'}</span>
-                              ))}
-                            </div>
-                            <span className="text-xs font-bold text-slate-700">
-                              ({ticket.reviewer_rating} dari 5 Bintang)
-                            </span>
-                          </div>
-                        ) : null}
-
-                        {ticket.review_notes ? (
-                          <div className="p-2.5 bg-white/90 rounded-xl border border-amber-100 space-y-0.5">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Catatan Reviewer:</span>
-                            <p className="text-slate-800 font-medium italic">"{ticket.review_notes}"</p>
-                          </div>
-                        ) : (
-                          <p className="text-slate-400 italic text-[11px]">Belum ada catatan evaluasi tertulis.</p>
-                        )}
-                      </div>
-
-                      <div className="text-[10px] text-slate-500 font-medium space-y-1 bg-white/80 p-2.5 rounded-xl border border-amber-200/60 pt-2">
-                        <div className="flex justify-between">
-                          <span className="text-slate-400 font-bold">Reviewer:</span>
-                          <span className="text-slate-800 font-bold">{ticket.reviewer_name || ticket.reviewer ? `@${ticket.reviewer_name || ticket.reviewer}` : '—'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400 font-bold">Tanggal Review:</span>
-                          <span className="text-slate-800 font-mono">{ticket.review_date ? formatDate(ticket.review_date, true) : '—'}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* CARD 2: CUSTOMER FEEDBACK (CSAT) */}
-                    <div className="bg-emerald-50/40 p-4 rounded-2xl border border-emerald-200/80 flex flex-col justify-between space-y-3 text-xs">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between pb-2 border-b border-emerald-200/60">
-                          <span className="text-[11px] uppercase text-emerald-900 font-extrabold tracking-wide flex items-center gap-1.5">
-                            <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                            Umpan Balik Pelanggan (CSAT)
-                          </span>
-                          {customerRatingScore ? (
-                            <span className="font-extrabold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full text-[10px] border border-emerald-200">
-                              {customerRatingScore}/5 Stars
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full font-bold border border-amber-200">
-                              Menunggu Pelanggan
-                            </span>
-                          )}
-                        </div>
-
-                        {customerRatingScore ? (
-                          <div className="flex items-center gap-2 py-1">
-                            <div className="flex text-emerald-500 text-base">
-                              {Array.from({ length: 5 }).map((_, i) => (
-                                <span key={i}>{i < customerRatingScore ? '★' : '☆'}</span>
-                              ))}
-                            </div>
-                            <span className="text-xs font-bold text-slate-700">
-                              ({customerRatingScore} dari 5 Bintang)
-                            </span>
-                          </div>
-                        ) : null}
-
-                        {(ticket.feedback_comment || feedback?.comment) ? (
-                          <div className="p-2.5 bg-white/90 rounded-xl border border-emerald-100 space-y-0.5">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Komentar Pelanggan:</span>
-                            <p className="text-slate-800 font-medium italic">"{ticket.feedback_comment || feedback?.comment}"</p>
-                          </div>
-                        ) : (
-                          <p className="text-slate-400 italic text-[11px]">
-                            {customerRatingScore ? 'Tidak ada komentar tertulis.' : 'Pelanggan belum mengisi formulir umpan balik kepuasan.'}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="text-[10px] text-slate-500 font-medium space-y-1 bg-white/80 p-2.5 rounded-xl border border-emerald-200/60 pt-2">
-                        <div className="flex justify-between">
-                          <span className="text-slate-400 font-bold">PIC Pelanggan:</span>
-                          <span className="text-slate-800 font-bold">{feedback?.customer_pic || ticket.customer_pic || '—'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400 font-bold">Tanggal Submit:</span>
-                          <span className="text-slate-800 font-mono">
-                            {feedback?.submitted_at ? formatDate(feedback.submitted_at, true) : (ticket.rating ? formatDate(ticket.updated_at, true) : '—')}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                  </div>
-
-                  {/* Shareable public link for customer feedback */}
-                  <div className="p-3.5 bg-blue-50/60 border border-blue-100 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-3 no-print text-xs">
-                    <div className="space-y-0.5">
-                      <span className="text-xs font-black text-blue-900 uppercase flex items-center gap-1.5">
-                        <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                        Portal Survey Kepuasan Pelanggan (Public Feedback Link)
+                  label="Hasil Validasi" 
+                  value={
+                    ticket.validation_result ? (
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${
+                        ticket.validation_result === 'VALID' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}>
+                        {ticket.validation_result}
                       </span>
-                      <p className="text-[11px] text-slate-500 font-medium">
-                        Bagikan tautan ini ke PIC Pelanggan ({ticket.customer_pic}) untuk pengisian rating kepuasan CSAT:
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 w-full md:w-auto">
-                      <input
-                        type="text"
-                        readOnly
-                        value={`${window.location.origin}/?feedback=${ticket.voc_number}`}
-                        className="bg-white border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-mono select-all focus:outline-hidden w-full md:w-60 text-slate-700 font-semibold"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(`${window.location.origin}/?feedback=${ticket.voc_number}`);
-                          onShowToast('Tautan feedback berhasil disalin!', 'success');
-                        }}
-                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors shrink-0 cursor-pointer shadow-xs"
-                      >
-                        Salin Tautan
-                      </button>
-                    </div>
-                  </div>
+                    ) : '—'
+                  } 
+                />
+                <InfoField label="Akar Masalah" value={ticket.root_cause_category} />
+                <InfoField 
+                  label="SMART Value" 
+                  value={
+                    ticket.smart_value ? (
+                      <span className="font-extrabold text-slate-700">
+                        {ticket.smart_value}
+                      </span>
+                    ) : '—'
+                  } 
+                />
+                <InfoField label="Status Progress" value={ticket.progress_status || '—'} />
+              </div>
+
+              {/* Grid 2-Kolom CAPA & Solusi */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <TextBoxField label="Catatan Investigasi Lapangan" value={ticket.investigation_notes} />
+                <TextBoxField label="Solusi Akhir Pelanggan" value={ticket.solution} highlight />
+                <TextBoxField label="Tindakan Korektif (Corrective)" value={ticket.corrective_action} />
+                <TextBoxField label="Tindakan Preventif (Preventive)" value={ticket.preventive_action} />
+              </div>
+
+              {ticket.progress_notes && (
+                <div className="pt-1">
+                  <TextBoxField label="Catatan Perkembangan (Progress Notes)" value={ticket.progress_notes} />
                 </div>
               )}
             </div>
-          );
-        })()}
 
-        {/* 7. SECTION: LIVE TIMELINE HISTORY (Collapsible) */}
-        <div className="space-y-4 pt-4">
-          <button
-            type="button"
-            onClick={() => setIsTimelineExpanded(!isTimelineExpanded)}
-            className="w-full flex items-center justify-between p-4 bg-slate-50/50 hover:bg-slate-50 rounded-2xl border border-slate-100/80 transition-colors text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-slate-500" />
-              <span className="text-sm font-bold text-slate-800 uppercase tracking-tight">
-                Live Timeline History
-              </span>
-              <span className="text-xs text-slate-400 font-medium">
-                ({effectiveTimeline.length} entries)
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-blue-600 font-bold">
-              <span>{isTimelineExpanded ? 'Sembunyikan Riwayat' : 'Lihat Riwayat Lengkap'}</span>
-              {isTimelineExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </div>
-          </button>
+            {/* CARD 3: PENUTUPAN KASUS & BIMBINGAN (STEP 3) */}
+            {(() => {
+              const isStep3Pending = activeIndex < 2;
+              return (
+                <div className={`bg-white rounded-xl border border-slate-200/80 p-4 space-y-3.5 shadow-2xs ${isStep3Pending ? 'opacity-65' : ''}`}>
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-xs">
+                        3
+                      </div>
+                      <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                        Penutupan Kasus & Bimbingan Pengemudi
+                        {isStep3Pending && <span className="text-[10px] text-slate-400 font-normal normal-case">(Pending)</span>}
+                      </h2>
+                    </div>
+                    {!isStep3Pending && ticket.completion_date && (
+                      <div className="text-[11px] text-slate-500 font-medium">
+                        Selesai: <strong>{formatDate(ticket.completion_date, true)}</strong>
+                      </div>
+                    )}
+                  </div>
 
-          {isTimelineExpanded && (
-            <div className="p-5 bg-white border border-slate-100 rounded-2xl space-y-4 relative pl-6 border-l-2 border-l-blue-500 animate-slide-up">
-              {effectiveTimeline.length > 0 ? (
-                effectiveTimeline.map((time: any, idx: number) => {
-                  const actLower = (time.activity || '').toLowerCase();
-                  const isReview = actLower.includes('review') || actLower.includes('completed') || actLower.includes('approval') || time.rating;
-                  const isCreated = actLower.includes('created') || actLower.includes('registered') || actLower.includes('step 1');
+                  {isStep3Pending ? (
+                    <div className="p-3 bg-slate-50 rounded-xl text-xs text-slate-400 italic">
+                      🔒 Belum mencapai tahap penutupan. Selesaikan investigasi & tindakan korektif terlebih dahulu.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <InfoField 
+                          label="Kesepakatan Bimbingan Driver" 
+                          value={ticket.agreement_date ? formatDate(ticket.agreement_date) : '—'} 
+                        />
+                        <InfoField 
+                          label="Pelaksanaan Bimbingan Driver" 
+                          value={ticket.execution_date ? formatDate(ticket.execution_date) : '—'} 
+                        />
+                      </div>
+                      <TextBoxField label="Catatan Penutupan Kasus" value={ticket.closing_notes} />
+
+                      {/* Catatan Internal (Khusus Admin / OL) */}
+                      {(user?.role === 'Administrator' || user?.role === 'Operation Lead') && ticket.internal_notes && (
+                        <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/70 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-amber-900 tracking-wider flex items-center gap-1.5">
+                            <Shield className="w-3 h-3 text-amber-700" />
+                            Catatan Internal (Khusus Admin & Lead)
+                          </span>
+                          <p className="text-xs text-slate-800 whitespace-pre-wrap font-medium">
+                            {ticket.internal_notes}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+          </div>
+
+          {/* KOLOM KANAN (SIDEBAR EKSEKUTIF / COMMAND & CONTROLS, lg:col-span-5 xl:col-span-4 space-y-4) */}
+          <div className="lg:col-span-5 xl:col-span-4 space-y-4">
+            
+            {/* WIDGET 1: STEPPER STATUS ALUR KERJA */}
+            <div className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3 shadow-2xs no-print">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Alur Tahapan Kasus (Workflow)
+              </span>
+              <div className="space-y-2">
+                {stepsList.map((step, idx) => {
+                  const isCompleted = idx < activeIndex;
+                  const isActive = idx === activeIndex;
 
                   return (
-                    <div key={time.id || idx} className="relative space-y-1.5 text-xs pb-3 border-b border-slate-100/80 last:border-b-0 last:pb-0">
-                      {/* Visual circular marker */}
-                      <div className={`absolute -left-[27px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-white ring-4 ${
-                        isReview ? 'bg-amber-500 ring-amber-50' :
-                        isCreated ? 'bg-emerald-500 ring-emerald-50' : 'bg-blue-500 ring-blue-50'
-                      }`} />
-
-                      <div className="flex flex-wrap justify-between items-center gap-2 text-[10px] font-black">
-                        <div className="flex items-center gap-2">
-                          <span className={`px-2 py-0.5 rounded-md font-extrabold uppercase tracking-wider ${
-                            isReview ? 'bg-amber-50 text-amber-700 border border-amber-200/60' :
-                            isCreated ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' :
-                            'bg-blue-50 text-blue-700 border border-blue-200/60'
-                          }`}>
-                            {time.activity}
-                          </span>
-
-                          {time.rating && (
-                            <span className="bg-amber-100 text-amber-800 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 border border-amber-200">
-                              ★ Rating {time.rating}/5
-                            </span>
-                          )}
-                        </div>
-
-                        <span className="font-mono text-slate-400 font-bold">{formatDate(time.timestamp, true)}</span>
+                    <div 
+                      key={step.key} 
+                      className={`flex items-center gap-3 p-2 rounded-xl transition-colors ${
+                        isActive ? 'bg-blue-50/80 border border-blue-200' :
+                        isCompleted ? 'bg-slate-50/60' : 'opacity-40'
+                      }`}
+                    >
+                      <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                        isCompleted ? 'bg-emerald-500 text-white' :
+                        isActive ? 'bg-blue-600 text-white ring-2 ring-blue-200' :
+                        'bg-slate-200 text-slate-500'
+                      }`}>
+                        {isCompleted ? <CheckCircle2 className="w-3.5 h-3.5 text-white" /> : idx + 1}
                       </div>
-
-                      <p className="text-slate-700 leading-relaxed font-medium pt-0.5">
-                        <span className="font-bold text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded text-[11px] mr-1.5">
-                          {time.user}
+                      <div className="flex-1 min-w-0">
+                        <span className={`text-xs block truncate ${
+                          isActive ? 'font-black text-blue-900' :
+                          isCompleted ? 'font-bold text-slate-800' :
+                          'font-medium text-slate-400'
+                        }`}>
+                          {step.label}
                         </span>
-                        "{time.comment}"
-                      </p>
+                      </div>
+                      {isActive && (
+                        <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 bg-blue-100/80 px-2 py-0.5 rounded-full shrink-0">
+                          Active
+                        </span>
+                      )}
                     </div>
                   );
-                })
+                })}
+              </div>
+            </div>
+
+            {/* WIDGET 2: SLA MONITOR STRIP */}
+            <div className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3 shadow-2xs">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                SLA Compliance Tracking
+              </span>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 space-y-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Respon (24h)</span>
+                  <div className="font-extrabold text-xs">
+                    {ticket.responseSLAStatus === 'MET_SLA' ? (
+                      <span className="text-emerald-700 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Met SLA
+                      </span>
+                    ) : ticket.responseSLAStatus === 'BREACHED' ? (
+                      <span className="text-rose-600 flex items-center gap-1">
+                        <AlertOctagon className="w-3.5 h-3.5 text-rose-600" /> Over SLA
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">Dalam Target</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 space-y-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Resolusi (72h)</span>
+                  <div className="font-extrabold text-xs">
+                    {ticket.resolutionSLAStatus === 'MET_SLA' ? (
+                      <span className="text-emerald-700 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Met SLA
+                      </span>
+                    ) : ticket.resolutionSLAStatus === 'BREACHED' ? (
+                      <span className="text-rose-600 flex items-center gap-1">
+                        <AlertOctagon className="w-3.5 h-3.5 text-rose-600" /> Over SLA
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">Dalam Target</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* WIDGET 3: REVIEW OPERASIONAL & EVALUASI */}
+            <div className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Review & Pengesahan
+                </span>
+                {ticket.review_date ? (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    Approved ✓
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    {activeIndex >= 3 ? 'Siap Direview' : 'Menunggu Selesai'}
+                  </span>
+                )}
+              </div>
+
+              {ticket.review_date ? (
+                <div className="space-y-2.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-bold">Reviewer:</span>
+                    <span className="font-bold text-slate-800">{ticket.reviewer_name || ticket.reviewer || '—'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-bold">Jabatan:</span>
+                    <span className="font-medium text-slate-600">{ticket.reviewer ? getReviewerRole(ticket.reviewer) : '—'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-bold">Tanggal:</span>
+                    <span className="font-mono text-slate-700">{formatDate(ticket.review_date, true)}</span>
+                  </div>
+                  {ticket.reviewer_rating && (
+                    <div className="flex justify-between items-center pt-1 border-t border-slate-100">
+                      <span className="text-slate-400 font-bold">Skor Evaluasi:</span>
+                      <span className="font-black text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                        {ticket.reviewer_rating} / 5 ⭐
+                      </span>
+                    </div>
+                  )}
+                  {ticket.review_notes && (
+                    <div className="p-2.5 bg-slate-50 rounded-xl text-xs text-slate-700 italic border border-slate-100">
+                      "{ticket.review_notes}"
+                    </div>
+                  )}
+                </div>
               ) : (
-                <div className="text-xs text-slate-400 italic text-center py-2">
-                  Tidak ada entri riwayat.
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Tiket ini belum melalui peninjauan review operasional oleh Function Head atau Operation Lead.
+                  </p>
+                  {/* Action Review Button if applicable */}
+                  {(() => {
+                    const norm = ticket.status ? ticket.status.toUpperCase() : 'OPEN';
+                    if (norm === 'COMPLETE' || norm === 'REVIEW' || norm === 'NEED REVIEW' || norm === 'NEED_REVIEW' || norm === 'PENDING REVIEW' || norm === 'PENDING_REVIEW' || norm === 'WAITING APPROVAL') {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setApprovalDecision('Approve');
+                            setApprovalComment('');
+                          }}
+                          className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <ShieldCheck className="w-4 h-4" />
+                          Lakukan Review Sekarang
+                        </button>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
               )}
             </div>
-          )}
-        </div>
 
-        {/* 8. FINAL HEALTH INDEX SUMMARY CARD (KHUSUS TIKET DONE) */}
-        {((ticket.status || '').toUpperCase() === 'DONE' || (ticket.status || '').toUpperCase() === 'CLOSED' || activeIndex === 4) && (
-          <div className="mt-6 p-5 bg-gradient-to-br from-slate-50 via-white to-emerald-50/30 rounded-2xl text-slate-800 shadow-xs space-y-3.5 border border-slate-200/80">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/60 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className={`p-2.5 rounded-xl ${
-                  (ticket.healthScore || 100) >= 80 ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' :
-                  (ticket.healthScore || 100) >= 60 ? 'bg-amber-100 text-amber-700 border border-amber-200' :
-                  'bg-rose-100 text-rose-700 border border-rose-200'
-                }`}>
-                  <Activity className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Rangkuman Akhir Kasus</span>
-                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                    Skor Health Index Final VOC #{ticket.voc_number}
-                  </h3>
-                </div>
+            {/* WIDGET 4: CUSTOMER FEEDBACK (CSAT) */}
+            <div className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Kepuasan Pelanggan (CSAT)
+                </span>
+                {(ticket.rating || feedback?.rating) ? (
+                  <span className="text-[10px] font-black text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                    {ticket.rating || feedback?.rating}/5 ⭐
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                    Pending
+                  </span>
+                )}
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <span className="text-[10px] text-slate-400 font-bold block uppercase tracking-wide">Kategori Health</span>
-                  <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full inline-block ${
-                    (ticket.healthScore || 100) >= 90 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
-                    (ticket.healthScore || 100) >= 75 ? 'bg-blue-100 text-blue-800 border border-blue-200' :
-                    (ticket.healthScore || 100) >= 60 ? 'bg-amber-100 text-amber-800 border border-amber-200' :
-                    'bg-rose-100 text-rose-800 border border-rose-200'
-                  }`}>
-                    {(ticket.healthScore || 100) >= 90 ? 'Excellent' :
-                     (ticket.healthScore || 100) >= 75 ? 'Good Standing' :
-                     (ticket.healthScore || 100) >= 60 ? 'Warning' : 'Critical'}
-                  </span>
+              {(ticket.rating || feedback?.rating) ? (
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center gap-1.5 text-amber-500 text-base">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <span key={i}>{i < (ticket.rating || feedback?.rating || 0) ? '★' : '☆'}</span>
+                    ))}
+                    <span className="text-xs font-bold text-slate-700 ml-1">
+                      ({ticket.rating || feedback?.rating} dari 5)
+                    </span>
+                  </div>
+                  {(ticket.feedback_comment || feedback?.comment) && (
+                    <div className="p-2.5 bg-emerald-50/50 rounded-xl border border-emerald-100 text-xs text-slate-800 italic">
+                      "{ticket.feedback_comment || feedback?.comment}"
+                    </div>
+                  )}
+                  <div className="text-[11px] text-slate-400 flex justify-between pt-1">
+                    <span>PIC: <strong>{feedback?.customer_pic || ticket.customer_pic || '—'}</strong></span>
+                    <span>{feedback?.submitted_at ? formatDate(feedback.submitted_at, true) : '—'}</span>
+                  </div>
                 </div>
-                <div className="px-4 py-2 bg-white rounded-xl border border-slate-200/80 shadow-2xs text-center min-w-[90px]">
-                  <span className="text-[9px] text-slate-400 uppercase font-bold block tracking-wider">Final Score</span>
-                  <span className={`text-xl font-black ${
-                    (ticket.healthScore || 100) >= 80 ? 'text-emerald-600' :
-                    (ticket.healthScore || 100) >= 60 ? 'text-amber-600' : 'text-rose-600'
-                  }`}>
-                    {ticket.healthScore !== undefined ? ticket.healthScore : 100}%
-                  </span>
+              ) : (
+                <div className="space-y-2.5 text-xs text-slate-500">
+                  <p className="text-[11px]">Bagikan tautan ini ke pelanggan untuk rating kepuasan:</p>
+                  <div className="flex items-center gap-1.5 no-print">
+                    <input
+                      type="text"
+                      readOnly
+                      value={`${typeof window !== 'undefined' ? window.location.origin : ''}/?feedback=${ticket.voc_number}`}
+                      className="bg-slate-50 border border-slate-200 px-2 py-1.5 rounded-lg text-[11px] font-mono select-all focus:outline-none flex-1 text-slate-700 truncate"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== 'undefined') {
+                          navigator.clipboard.writeText(`${window.location.origin}/?feedback=${ticket.voc_number}`);
+                        }
+                        onShowToast('Tautan feedback berhasil disalin!', 'success');
+                      }}
+                      className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                    >
+                      Salin
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-0.5 text-slate-600 font-medium">
-              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">SLA Respon</span>
-                <span className={`font-extrabold ${ticket.responseSLAStatus === 'MET_SLA' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  {ticket.responseSLAStatus === 'MET_SLA' ? '✓ Met SLA' : '✗ Over SLA (-20%)'}
-                </span>
-              </div>
-              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">SLA Resolusi</span>
-                <span className={`font-extrabold ${ticket.resolutionSLAStatus === 'MET_SLA' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  {ticket.resolutionSLAStatus === 'MET_SLA' ? '✓ Met SLA' : '✗ Over SLA (-30%)'}
-                </span>
-              </div>
-              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">Evaluasi Reviewer</span>
-                <span className="font-extrabold text-amber-600">
-                  {ticket.reviewer_rating ? `${ticket.reviewer_rating}/5 Stars ⭐` : ticket.review_date ? 'Approved ✓' : 'Belum Ada'}
-                </span>
-              </div>
-              <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                <span className="text-[9px] text-slate-400 font-bold block uppercase tracking-wider">Kepuasan Pelanggan (CSAT)</span>
-                <span className="font-extrabold text-emerald-600">
-                  {ticket.rating || feedback?.rating ? `${ticket.rating || feedback?.rating}/5 Stars ⭐` : 'Menunggu Survey'}
-                </span>
-              </div>
+            {/* WIDGET 5: LIVE TIMELINE AUDIT LOG (Collapsible) */}
+            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setIsTimelineExpanded(!isTimelineExpanded)}
+                className="w-full flex items-center justify-between p-3.5 bg-slate-50/60 hover:bg-slate-100/80 transition-colors text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-slate-500" />
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    Timeline Audit Logs
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-semibold">
+                    ({effectiveTimeline.length})
+                  </span>
+                </div>
+                {isTimelineExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+              </button>
+
+              {isTimelineExpanded && (
+                <div className="p-3.5 space-y-3 max-h-80 overflow-y-auto border-t border-slate-100">
+                  {effectiveTimeline.length > 0 ? (
+                    effectiveTimeline.map((time: any, idx: number) => (
+                      <div key={time.id || idx} className="text-xs pb-2.5 border-b border-slate-100 last:border-b-0 last:pb-0 space-y-1">
+                        <div className="flex items-center justify-between gap-1 text-[10px]">
+                          <span className="font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
+                            {time.activity}
+                          </span>
+                          <span className="font-mono text-slate-400">{formatDate(time.timestamp, true)}</span>
+                        </div>
+                        <p className="text-slate-600 font-medium text-[11px] leading-relaxed">
+                          <strong className="text-slate-800">{time.user}:</strong> "{time.comment}"
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-xs text-slate-400 italic text-center py-2">Tidak ada log.</div>
+                  )}
+                </div>
+              )}
             </div>
+
           </div>
-        )}
+
+        </div>
 
       </div>
 
