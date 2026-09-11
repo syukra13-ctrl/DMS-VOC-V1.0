@@ -641,16 +641,26 @@ export default function VOCRegistry({
         return branchAreaMap[trimmed] || 'CENTRAL';
       };
 
-      // Normalize raw category values: empty, 'N/A', 'KOMPLAIN', etc. → 'Lain-lain / Belum Terkategori'
-      const normalizeCategory = (raw?: string | null): string => {
-        if (!raw) return 'Lain-lain / Belum Terkategori';
-        const trimmed = String(raw).trim();
-        if (!trimmed) return 'Lain-lain / Belum Terkategori';
+      // Normalize raw category values for export display:
+      // - For Komplain tickets: empty/'KOMPLAIN'/invalid → 'Lain-lain / Belum Terkategori'
+      // - For Saran/Pujian/Kritik tickets: category is optional, show voc_type instead (e.g., 'Saran')
+      const normalizeCategory = (raw?: string | null, vocType?: string | null): string => {
+        const type = String(vocType || 'Komplain').trim();
+        const isComplaint = type.toLowerCase() === 'komplain';
+
+        const trimmed = String(raw || '').trim();
         const lower = trimmed.toLowerCase();
-        // Reject values that are clearly VOC type labels or generic placeholders
-        if (lower === 'komplain' || lower === 'n/a' || lower === '-' || lower === 'none' || lower === 'lain-lain') {
+
+        // If the ticket is not a complaint type, category field is optional — show voc_type as label
+        if (!isComplaint) {
+          return type; // e.g. 'Saran', 'Pujian', 'Kritik'
+        }
+
+        // For Komplain tickets: reject invalid/empty values
+        if (!trimmed || lower === 'komplain' || lower === 'n/a' || lower === '-' || lower === 'none' || lower === 'lain-lain') {
           return 'Lain-lain / Belum Terkategori';
         }
+
         return trimmed;
       };
 
@@ -754,7 +764,7 @@ export default function VOCRegistry({
           driver_id: t.driver_id || '',
           driver_name: t.driver_name || '',
           priority: t.priority || '',
-          category: normalizeCategory(t.category),
+          category: normalizeCategory(t.category, t.voc_type),
           complaint_detail: t.complaint_detail || '',
           attachment_url: t.attachment_url || '',
           operation_lead: t.operation_lead || '',
@@ -1042,8 +1052,8 @@ export default function VOCRegistry({
           smartPillars[pillarKey].ratingCount++;
         }
 
-        // Category aggregate — normalize invalid/empty values to 'Lain-lain'
-        const cat = normalizeCategory(t.category);
+        // Category aggregate — normalize with voc_type context
+        const cat = normalizeCategory(t.category, t.voc_type);
         if (!categoryMap[cat]) categoryMap[cat] = { total: 0, closed: 0, sumHealth: 0 };
         categoryMap[cat].total++;
         if (st === 'DONE' || st === 'CLOSED' || st === 'APPROVED') categoryMap[cat].closed++;
