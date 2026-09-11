@@ -2,8 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Edit3, Trash2, Shield, Eye, RefreshCw, Plus, AlertTriangle, X, Download,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Upload,
-  FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Circle, Loader2, CheckCircle2, BadgeCheck,
-  Pin, PinOff
+  FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Circle, Loader2, CheckCircle2, BadgeCheck
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { VOCTicket, User } from '../types.js';
@@ -1557,19 +1556,6 @@ export default function VOCRegistry({
             </button>
           )}
 
-          {/* Sticky Action Bar Pin Toggle */}
-          <button
-            onClick={() => setEnableStickyActions(!enableStickyActions)}
-            className={`px-2.5 py-1.5 rounded-lg border transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs ${
-              enableStickyActions
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-            }`}
-            title={enableStickyActions ? 'Kolom Akses Melayang (Sticky): AKTIF. Klik untuk menonaktifkan.' : 'Kolom Akses Melayang (Sticky): MATI. Klik untuk mengaktifkan.'}
-          >
-            {enableStickyActions ? <Pin className="w-3.5 h-3.5 text-emerald-600" /> : <PinOff className="w-3.5 h-3.5 text-slate-400" />}
-            <span className="hidden md:inline">{enableStickyActions ? 'Sticky Actions' : 'Actions Regular'}</span>
-          </button>
 
           {/* Sync / Refresh */}
           <button
@@ -1616,7 +1602,7 @@ export default function VOCRegistry({
                 <th className="px-3 py-2.5 w-[115px] min-w-[110px]">Cabang</th>
                 <th className="px-3 py-2.5 w-[145px] min-w-[130px]">Driver</th>
                 <th className="px-3 py-2.5 w-[160px] min-w-[140px]">Pelanggan</th>
-                <th className="px-3.5 py-2.5 min-w-[220px] max-w-[320px]">Keluhan / Ringkasan</th>
+                <th className="px-3.5 py-2.5 min-w-[220px] max-w-[320px]">Ringkasan</th>
                 <th className="px-2 py-2.5 text-center w-[85px] min-w-[80px]">Prioritas</th>
                 <th className="px-3 py-2.5 text-center w-[120px] min-w-[110px]">Status</th>
                 <th className="px-3 py-2.5 w-[130px] min-w-[120px]">PIC Lead</th>
@@ -1758,9 +1744,9 @@ export default function VOCRegistry({
                         {t.customer || '-'}
                       </td>
 
-                      {/* Column 7: Keluhan / Ringkasan (Single-line truncate) */}
-                      <td className="px-3.5 py-2 whitespace-nowrap text-xs text-slate-600 truncate max-w-[280px]" title={t.complaint_detail}>
-                        {(!t.voc_type || t.voc_type === 'Komplain') && t.category && (
+                      {/* Column 7: Ringkasan (Single-line truncate) */}
+                      <td className="px-3.5 py-2 whitespace-nowrap text-xs text-slate-600 truncate max-w-[320px]" title={t.complaint_detail}>
+                        {t.category && (!t.voc_type || t.voc_type === 'Komplain') && t.category.toUpperCase() !== 'KOMPLAIN' && (
                           <span className="font-semibold text-slate-700 mr-1.5">
                             [{t.category}]
                           </span>

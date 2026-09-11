@@ -963,8 +963,8 @@ export default function App() {
         </header>
 
         {/* Content canvas viewport */}
-        <main className="flex-1 p-6 md:p-8 lg:p-12 overflow-y-auto">
-          <div className="max-w-7xl mx-auto space-y-8">
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 overflow-y-auto">
+          <div className="w-full max-w-[1600px] mx-auto space-y-5">
             {/* Unified Global Filters (Only show on core operational screens) */}
             {['dashboard', 'sla-dashboard', 'reports'].includes(currentRoute) && (
               <div className="no-print">
