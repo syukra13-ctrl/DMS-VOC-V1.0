@@ -69,6 +69,8 @@ export const t = {
     solution: "Solusi",
     progress_notes: "Catatan Progress",
     attachment_url: "Lampiran Bukti",
+    attendance_doc_url: "Dokumen Absen Driver",
+    minutes_doc_url: "Dokumen Notulensi Driver",
     closing_notes: "Catatan Penutupan",
     rating: "Penilaian Pelanggan",
     feedback_comment: "Komentar Pelanggan",

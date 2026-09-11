@@ -28,7 +28,15 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
   const [isTimelineExpanded, setIsTimelineExpanded] = useState(true);
   const [masterUsersList, setMasterUsersList] = useState<any[]>([]);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string } | null>(null);
   const [imageLoadError, setImageLoadError] = useState(false);
+  const [activeReviewTab, setActiveReviewTab] = useState<'complaint' | 'attendance' | 'minutes'>('complaint');
+
+  const openPreview = (url: string, title: string) => {
+    setImageLoadError(false);
+    setPreviewDoc({ url, title });
+    setIsPreviewOpen(true);
+  };
 
   const formatAttachmentUrl = (rawUrl?: string): string => {
     if (!rawUrl) return '';
@@ -980,7 +988,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                       {ticket.attachment_url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || ticket.attachment_url.startsWith('data:image') ? (
                         <button
                           type="button"
-                          onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                          onClick={() => openPreview(ticket.attachment_url!, 'Lampiran Bukti Keluhan')}
                           className="shrink-0 group relative block cursor-pointer"
                           title="Klik untuk memperbesar gambar"
                         >
@@ -1000,7 +1008,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                       <div className="text-left overflow-hidden">
                         <button
                           type="button"
-                          onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                          onClick={() => openPreview(ticket.attachment_url!, 'Lampiran Bukti Keluhan')}
                           className="text-xs text-blue-600 font-bold hover:underline truncate block text-left cursor-pointer"
                         >
                           {ticket.attachment_url.split('/').pop() || 'Lihat Lampiran'}
@@ -1010,7 +1018,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                     </div>
                     <button
                       type="button"
-                      onClick={() => { setImageLoadError(false); setIsPreviewOpen(true); }}
+                      onClick={() => openPreview(ticket.attachment_url!, 'Lampiran Bukti Keluhan')}
                       className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -1083,6 +1091,113 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                   <TextBoxField label="Catatan Perkembangan (Progress Notes)" value={ticket.progress_notes} />
                 </div>
               )}
+
+              {/* Dokumen Bukti Pembinaan Driver (Absen & Notulensi) */}
+              <div className="pt-2 border-t border-slate-100/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
+                    Dokumen Bukti Pembinaan Driver (Step 2)
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium">Absen & Notulensi</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Dokumen Absen */}
+                  <div className="p-2.5 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      {ticket.attendance_doc_url ? (
+                        !(ticket.attendance_doc_url || '').toLowerCase().endsWith('.pdf') ? (
+                          <button
+                            type="button"
+                            onClick={() => openPreview(ticket.attendance_doc_url!, 'Dokumen Absen Pembinaan Driver')}
+                            className="shrink-0 group cursor-pointer"
+                          >
+                            <img
+                              src={formatAttachmentUrl(ticket.attendance_doc_url)}
+                              alt="Absen"
+                              onError={() => setImageLoadError(true)}
+                              className="w-9 h-9 rounded-lg object-cover border border-slate-200 group-hover:opacity-85"
+                            />
+                          </button>
+                        ) : (
+                          <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-500 shrink-0">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                        )
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="text-left overflow-hidden">
+                        <span className="text-xs font-bold text-slate-700 block truncate">
+                          {ticket.attendance_doc_url ? (ticket.attendance_doc_url.split('/').pop() || 'Dokumen Absen') : 'Dokumen Absen'}
+                        </span>
+                        <span className="text-[10px] text-slate-400 block">
+                          {ticket.attendance_doc_url ? 'Daftar Hadir Driver' : 'Belum diunggah'}
+                        </span>
+                      </div>
+                    </div>
+                    {ticket.attendance_doc_url && (
+                      <button
+                        type="button"
+                        onClick={() => openPreview(ticket.attendance_doc_url!, 'Dokumen Absen Pembinaan Driver')}
+                        className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Preview
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Dokumen Notulensi */}
+                  <div className="p-2.5 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      {ticket.minutes_doc_url ? (
+                        !(ticket.minutes_doc_url || '').toLowerCase().endsWith('.pdf') ? (
+                          <button
+                            type="button"
+                            onClick={() => openPreview(ticket.minutes_doc_url!, 'Dokumen Notulensi Pembinaan Driver')}
+                            className="shrink-0 group cursor-pointer"
+                          >
+                            <img
+                              src={formatAttachmentUrl(ticket.minutes_doc_url)}
+                              alt="Notulensi"
+                              onError={() => setImageLoadError(true)}
+                              className="w-9 h-9 rounded-lg object-cover border border-slate-200 group-hover:opacity-85"
+                            />
+                          </button>
+                        ) : (
+                          <div className="w-9 h-9 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600 shrink-0">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                        )
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="text-left overflow-hidden">
+                        <span className="text-xs font-bold text-slate-700 block truncate">
+                          {ticket.minutes_doc_url ? (ticket.minutes_doc_url.split('/').pop() || 'Dokumen Notulensi') : 'Dokumen Notulensi'}
+                        </span>
+                        <span className="text-[10px] text-slate-400 block">
+                          {ticket.minutes_doc_url ? 'Notulensi Coaching' : 'Belum diunggah'}
+                        </span>
+                      </div>
+                    </div>
+                    {ticket.minutes_doc_url && (
+                      <button
+                        type="button"
+                        onClick={() => openPreview(ticket.minutes_doc_url!, 'Dokumen Notulensi Pembinaan Driver')}
+                        className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Preview
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* CARD 3: PENUTUPAN KASUS & BIMBINGAN (STEP 3) */}
@@ -1421,154 +1536,365 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
 
       </div>
 
-      {/* Detail View Approval Modal Overlay */}
+      {/* Detail View Executive 2-Panel Review Modal Overlay */}
       {approvalDecision && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-fade-in no-print">
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4 animate-fade-in no-print overflow-y-auto">
           <form
             onSubmit={handleApprovalSubmit}
-            className="bg-white rounded-3xl shadow-xl border border-slate-150 max-w-md w-full overflow-hidden p-6 space-y-4 animate-slide-up"
+            className="bg-white rounded-2xl md:rounded-3xl shadow-2xl border border-slate-200 max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-slide-up"
           >
-            <div className="flex justify-between items-start">
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Operational Review Workflow</span>
-                <h3 className="text-sm font-bold text-slate-800">Review VOC #{ticket.voc_number}</h3>
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-800">Verifikasi & Review VOC #{ticket.voc_number}</h3>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                      {ticket.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Tinjau 3 dokumen pembuktian dan tetapkan evaluasi penanganan operasional.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setApprovalDecision(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100"
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-200/60 transition-colors cursor-pointer"
+                title="Tutup Modal"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3.5 text-xs">
-              {/* Decision Toggle */}
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Aksi Keputusan *</label>
-                <div className="grid grid-cols-2 gap-2">
+            {/* Modal Body: 2 Panel Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto divide-y md:divide-y-0 md:divide-x divide-slate-200">
+              {/* Left Panel: 3 Dokumen Bukti Pratinjau (md:col-span-7) */}
+              <div className="md:col-span-7 p-5 bg-slate-50/40 flex flex-col space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-blue-600" />
+                    Pratinjau Dokumen Bukti (3 Lampiran)
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-semibold">
+                    {[ticket.attachment_url, ticket.attendance_doc_url, ticket.minutes_doc_url].filter(Boolean).length}/3 Tersedia
+                  </span>
+                </div>
+
+                {/* 3 Document Tabs */}
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 rounded-xl">
+                  {/* Tab 1: Bukti Keluhan */}
                   <button
                     type="button"
-                    onClick={() => setApprovalDecision('Approve')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      approvalDecision === 'Approve'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-100'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    onClick={() => { setActiveReviewTab('complaint'); setImageLoadError(false); }}
+                    className={`py-2 px-2 rounded-lg text-left transition-all cursor-pointer flex flex-col ${
+                      activeReviewTab === 'complaint'
+                        ? 'bg-white text-blue-900 shadow-xs font-bold'
+                        : 'text-slate-600 hover:bg-white/60 font-medium'
                     }`}
                   >
-                    🟢 Approve
+                    <span className="text-[11px] truncate">1. Bukti Keluhan</span>
+                    <span className="text-[9px] flex items-center gap-1 mt-0.5">
+                      {ticket.attachment_url ? (
+                        <span className="text-emerald-600 font-bold">● Ada</span>
+                      ) : (
+                        <span className="text-slate-400">○ Kosong</span>
+                      )}
+                    </span>
                   </button>
+
+                  {/* Tab 2: Dokumen Absen */}
                   <button
                     type="button"
-                    onClick={() => setApprovalDecision('Return')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      approvalDecision === 'Return' || approvalDecision === 'Reject'
-                        ? 'bg-rose-50 text-rose-700 border-rose-300 ring-2 ring-rose-100'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    onClick={() => { setActiveReviewTab('attendance'); setImageLoadError(false); }}
+                    className={`py-2 px-2 rounded-lg text-left transition-all cursor-pointer flex flex-col ${
+                      activeReviewTab === 'attendance'
+                        ? 'bg-white text-indigo-900 shadow-xs font-bold'
+                        : 'text-slate-600 hover:bg-white/60 font-medium'
                     }`}
                   >
-                    🔴 Reject / Return
+                    <span className="text-[11px] truncate">2. Dokumen Absen</span>
+                    <span className="text-[9px] flex items-center gap-1 mt-0.5">
+                      {ticket.attendance_doc_url ? (
+                        <span className="text-emerald-600 font-bold">● Ada</span>
+                      ) : (
+                        <span className="text-slate-400">○ Kosong</span>
+                      )}
+                    </span>
                   </button>
+
+                  {/* Tab 3: Dokumen Notulensi */}
+                  <button
+                    type="button"
+                    onClick={() => { setActiveReviewTab('minutes'); setImageLoadError(false); }}
+                    className={`py-2 px-2 rounded-lg text-left transition-all cursor-pointer flex flex-col ${
+                      activeReviewTab === 'minutes'
+                        ? 'bg-white text-teal-900 shadow-xs font-bold'
+                        : 'text-slate-600 hover:bg-white/60 font-medium'
+                    }`}
+                  >
+                    <span className="text-[11px] truncate">3. Notulensi</span>
+                    <span className="text-[9px] flex items-center gap-1 mt-0.5">
+                      {ticket.minutes_doc_url ? (
+                        <span className="text-emerald-600 font-bold">● Ada</span>
+                      ) : (
+                        <span className="text-slate-400">○ Kosong</span>
+                      )}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Document Viewer Frame */}
+                <div className="flex-1 min-h-[300px] bg-slate-900/5 rounded-2xl border border-slate-200/80 p-3 flex flex-col items-center justify-center relative overflow-hidden">
+                  {(() => {
+                    const currentDocUrl = activeReviewTab === 'complaint'
+                      ? ticket.attachment_url
+                      : activeReviewTab === 'attendance'
+                      ? ticket.attendance_doc_url
+                      : ticket.minutes_doc_url;
+
+                    const docLabel = activeReviewTab === 'complaint'
+                      ? 'Lampiran Bukti Keluhan'
+                      : activeReviewTab === 'attendance'
+                      ? 'Dokumen Absen Pembinaan Driver'
+                      : 'Dokumen Notulensi Pembinaan Driver';
+
+                    if (!currentDocUrl) {
+                      return (
+                        <div className="flex flex-col items-center justify-center text-center p-6 space-y-2">
+                          <div className="w-12 h-12 rounded-full bg-slate-200/80 flex items-center justify-center text-slate-400">
+                            <FileText className="w-6 h-6" />
+                          </div>
+                          <h4 className="text-xs font-bold text-slate-700">Berkas Belum Diunggah</h4>
+                          <p className="text-[11px] text-slate-400 max-w-xs leading-relaxed">
+                            {activeReviewTab === 'complaint'
+                              ? 'Tidak ada bukti keluhan awal yang dilampirkan pada Step 1.'
+                              : activeReviewTab === 'attendance'
+                              ? 'Operation Lead belum melampirkan dokumen absen pembinaan di Step 2.'
+                              : 'Operation Lead belum melampirkan dokumen notulensi bimbingan di Step 2.'}
+                          </p>
+                        </div>
+                      );
+                    }
+
+                    const isPdf = currentDocUrl.toLowerCase().endsWith('.pdf');
+                    const isImg = currentDocUrl.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || currentDocUrl.startsWith('data:image');
+
+                    return (
+                      <div className="w-full h-full flex flex-col items-center justify-between space-y-2">
+                        <div className="w-full flex items-center justify-between text-[11px] font-semibold text-slate-600 px-1">
+                          <span className="truncate max-w-[200px] font-mono text-[10px]">
+                            {currentDocUrl.split('/').pop() || currentDocUrl}
+                          </span>
+                          <a
+                            href={formatAttachmentUrl(currentDocUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-blue-600 hover:underline flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Buka di Tab Baru
+                          </a>
+                        </div>
+
+                        <div className="flex-1 w-full flex items-center justify-center overflow-hidden max-h-[300px]">
+                          {isImg ? (
+                            <img
+                              src={formatAttachmentUrl(currentDocUrl)}
+                              alt={docLabel}
+                              onError={() => setImageLoadError(true)}
+                              className="max-h-[290px] max-w-full rounded-xl object-contain shadow-xs border border-slate-200 bg-white"
+                            />
+                          ) : isPdf ? (
+                            <iframe
+                              src={formatAttachmentUrl(currentDocUrl)}
+                              title={docLabel}
+                              className="w-full h-[290px] rounded-xl border border-slate-200 bg-white"
+                            />
+                          ) : (
+                            <div className="text-center p-4">
+                              <FileText className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+                              <span className="text-xs font-bold text-slate-700 block mb-2">{docLabel}</span>
+                              <a
+                                href={formatAttachmentUrl(currentDocUrl)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1"
+                              >
+                                Unduh / Lihat Berkas
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
-              {/* Show automatic metadata */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px] text-slate-600 font-medium">
-                <div>
-                  <span className="text-[9px] uppercase text-slate-400 block font-bold">Reviewer</span>
-                  <span>{user?.username || 'You'}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase text-slate-400 block font-bold">Role</span>
-                  <span>{user?.role ? getReviewerRole(user?.role) : 'Koordinator Area / Function Head'}</span>
-                </div>
-              </div>
+              {/* Right Panel: Keputusan & Evaluasi Reviewer (md:col-span-5) */}
+              <div className="md:col-span-5 p-5 bg-white flex flex-col justify-between space-y-4">
+                <div className="space-y-3.5">
+                  {/* Summary Box */}
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-150 space-y-1.5 text-xs text-slate-600">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Customer:</span>
+                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{ticket.customer}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Pengemudi:</span>
+                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{ticket.driver_name || ticket.driver_id || '—'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Operation Lead:</span>
+                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{ticket.operation_lead || '—'}</span>
+                    </div>
+                    {ticket.corrective_action && (
+                      <div className="pt-1 border-t border-slate-200/60">
+                        <span className="text-slate-400 font-medium block text-[10px]">Tindakan Korektif (CAPA):</span>
+                        <p className="font-semibold text-slate-700 text-[11px] line-clamp-2 mt-0.5">
+                          {ticket.corrective_action}
+                        </p>
+                      </div>
+                    )}
+                  </div>
 
-              {/* Penilaian Evaluasi Operasional OL - Only when Approve */}
-              {approvalDecision === 'Approve' && (
-                <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-[11px] font-bold text-amber-900 uppercase tracking-wide">
-                      Penilaian Evaluasi OL (1 - 5 Bintang) *
+                  {/* Decision Selector */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      Keputusan Reviewer *
                     </label>
-                    <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                      {reviewRating === 1 && '⭐1 - Sangat Buruk'}
-                      {reviewRating === 2 && '⭐2 - Buruk'}
-                      {reviewRating === 3 && '⭐3 - Cukup'}
-                      {reviewRating === 4 && '⭐4 - Baik'}
-                      {reviewRating === 5 && '⭐5 - Sangat Baik'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 pt-1">
-                    {[1, 2, 3, 4, 5].map(star => (
+                    <div className="grid grid-cols-2 gap-2">
                       <button
-                        key={star}
                         type="button"
-                        onClick={() => setReviewRating(star)}
-                        className={`p-1.5 rounded-lg text-lg transition-transform hover:scale-110 cursor-pointer ${
-                          star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                        onClick={() => setApprovalDecision('Approve')}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          approvalDecision === 'Approve'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-400 ring-2 ring-emerald-100 shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                         }`}
-                        title={`Rating ${star} Star`}
                       >
-                        ★
+                        🟢 Setujui (Approve)
                       </button>
-                    ))}
-                    <span className="text-xs font-black text-slate-700 ml-2">
-                      {reviewRating} / 5
-                    </span>
+                      <button
+                        type="button"
+                        onClick={() => setApprovalDecision('Return')}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          approvalDecision === 'Return' || approvalDecision === 'Reject'
+                            ? 'bg-rose-50 text-rose-700 border-rose-400 ring-2 ring-rose-100 shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        🔴 Kembalikan (Return)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Rating Performa OL (Hanya jika Approve) */}
+                  {approvalDecision === 'Approve' && (
+                    <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[11px] font-bold text-amber-900 uppercase tracking-wide">
+                          Penilaian Evaluasi OL *
+                        </label>
+                        <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                          {reviewRating === 1 && '⭐1 - Sangat Buruk'}
+                          {reviewRating === 2 && '⭐2 - Buruk'}
+                          {reviewRating === 3 && '⭐3 - Cukup'}
+                          {reviewRating === 4 && '⭐4 - Baik'}
+                          {reviewRating === 5 && '⭐5 - Sangat Baik'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            className={`p-1 rounded-lg text-xl transition-transform hover:scale-125 cursor-pointer ${
+                              star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                            }`}
+                            title={`Rating ${star} Bintang`}
+                          >
+                            ★
+                          </button>
+                        ))}
+                        <span className="text-xs font-black text-slate-700 ml-2">
+                          {reviewRating} / 5
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Review / Return Notes */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      {approvalDecision === 'Approve' ? 'Catatan Review Penutupan (Opsional)' : 'Alasan Pengembalian / Revisi ke OL *'}
+                    </label>
+                    <textarea
+                      required={approvalDecision === 'Return' || approvalDecision === 'Reject'}
+                      rows={3}
+                      value={approvalComment}
+                      onChange={e => setApprovalComment(e.target.value)}
+                      placeholder={
+                        approvalDecision === 'Approve'
+                          ? 'Tuliskan catatan verifikasi atau arahan penutupan (opsional)...'
+                          : 'Tuliskan bagian mana yang perlu diperbaiki oleh OL (wajib)...'
+                      }
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors resize-none placeholder:text-slate-400 font-semibold text-slate-800"
+                    />
+                  </div>
+
+                  {/* Reviewer Metadata */}
+                  <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/60 text-[11px] text-slate-600">
+                    <div>
+                      <span className="text-[9px] uppercase text-slate-400 block font-bold">Reviewer</span>
+                      <span className="font-semibold text-slate-800">{user?.full_name || user?.username || 'You'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase text-slate-400 block font-bold">Jabatan</span>
+                      <span className="font-semibold text-slate-800">{user?.role || 'Reviewer'}</span>
+                    </div>
                   </div>
                 </div>
-              )}
 
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-semibold">
-                  {approvalDecision === 'Approve' ? 'Review Notes (Opsional)' : 'Alasan Penolakan / Pengembalian *'}
-                </label>
-                <textarea
-                  required={approvalDecision === 'Return' || approvalDecision === 'Reject'}
-                  rows={3}
-                  value={approvalComment}
-                  onChange={e => setApprovalComment(e.target.value)}
-                  placeholder={
-                    approvalDecision === 'Approve'
-                      ? 'Catatan penutupan (opsional)...'
-                      : 'Masukkan alasan penolakan/pengembalian (wajib)...'
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-500 transition-colors resize-none placeholder:text-slate-400 font-semibold text-slate-800"
-                />
+                {/* Footer Buttons */}
+                <div className="flex justify-end items-center gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setApprovalDecision(null)}
+                    className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold border border-slate-200 transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className={`px-5 py-2 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-md ${
+                      approvalDecision === 'Approve'
+                        ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'
+                        : 'bg-rose-600 hover:bg-rose-700 shadow-rose-200'
+                    }`}
+                  >
+                    {submitting
+                      ? 'Menyimpan...'
+                      : approvalDecision === 'Approve'
+                      ? '✓ Konfirmasi Selesai & Tutup'
+                      : '✕ Konfirmasi Kembalikan ke OL'}
+                  </button>
+                </div>
               </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setApprovalDecision(null)}
-                className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold border border-slate-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className={`px-4 py-2 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs ${
-                  approvalDecision === 'Approve'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-rose-600 hover:bg-rose-700'
-                }`}
-              >
-                {submitting
-                  ? 'Processing...'
-                  : approvalDecision === 'Approve'
-                  ? 'Confirm Approve & Close'
-                  : 'Confirm Reject & Return'}
-              </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Modal Lightbox Preview Lampiran Bukti */}
-      {isPreviewOpen && ticket && ticket.attachment_url && (
+      {/* Modal Lightbox Preview Dokumen Bukti */}
+      {isPreviewOpen && previewDoc && previewDoc.url && (
         <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             {/* Header */}
@@ -1578,9 +1904,9 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                   <FileText className="w-4 h-4" />
                 </div>
                 <div className="overflow-hidden">
-                  <h3 className="text-sm font-bold text-slate-800">Preview Lampiran Bukti VOC</h3>
+                  <h3 className="text-sm font-bold text-slate-800">{previewDoc.title || 'Preview Dokumen'}</h3>
                   <p className="text-xs text-slate-500 font-mono truncate max-w-xs sm:max-w-md">
-                    {ticket.attachment_url.split('/').pop() || ticket.attachment_url}
+                    {previewDoc.url.split('/').pop() || previewDoc.url}
                   </p>
                 </div>
               </div>
@@ -1601,16 +1927,16 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
                   <AlertCircle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
                   <h4 className="text-sm font-bold text-amber-900 mb-1">File Fisik Belum Tersedia di Storage Server</h4>
                   <p className="text-xs text-amber-800 leading-relaxed mb-3">
-                    Nama file terdaftar sebagai <code className="bg-amber-100/80 px-1.5 py-0.5 rounded font-mono font-bold text-amber-950">{ticket.attachment_url}</code>, namun file fisik belum tersimpan di folder penyimpanan server. Hal ini normal untuk data simulasi/populasi awal.
+                    Nama file terdaftar sebagai <code className="bg-amber-100/80 px-1.5 py-0.5 rounded font-mono font-bold text-amber-950">{previewDoc.url}</code>, namun file fisik belum tersimpan di folder penyimpanan server. Hal ini normal untuk data simulasi/populasi awal.
                   </p>
                   <p className="text-[11px] text-amber-700 italic bg-white/60 p-2 rounded-lg border border-amber-200/60">
                     Tips: Anda dapat mengunggah file gambar/dokumen nyata melalui menu Edit / Revisi Tiket.
                   </p>
                 </div>
-              ) : (ticket.attachment_url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || ticket.attachment_url.startsWith('data:image')) ? (
+              ) : (previewDoc.url.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || previewDoc.url.startsWith('data:image')) ? (
                 <div className="relative group max-w-full flex items-center justify-center">
                   <img
-                    src={formatAttachmentUrl(ticket.attachment_url)}
+                    src={formatAttachmentUrl(previewDoc.url)}
                     alt="Lampiran Bukti Full"
                     onError={() => setImageLoadError(true)}
                     className="max-h-[60vh] max-w-full rounded-xl object-contain shadow-lg border border-slate-200 bg-white"
@@ -1619,7 +1945,7 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
               ) : (
                 <div className="w-full h-[55vh] flex flex-col items-center justify-center">
                   <iframe
-                    src={formatAttachmentUrl(ticket.attachment_url)}
+                    src={formatAttachmentUrl(previewDoc.url)}
                     title="Dokumen Preview"
                     className="w-full h-full rounded-xl border border-slate-200 bg-white shadow-sm"
                   />
@@ -1630,11 +1956,11 @@ export default function VOCDetailView({ ticket: ticketProp, onNavigate, onShowTo
             {/* Footer */}
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
               <span className="text-xs text-slate-500 font-medium">
-                Sistem Peninjau Lampiran Internal
+                Sistem Peninjau Dokumen Internal
               </span>
               <div className="flex items-center gap-2">
                 <a
-                  href={formatAttachmentUrl(ticket.attachment_url)}
+                  href={formatAttachmentUrl(previewDoc.url)}
                   target="_blank"
                   rel="noreferrer"
                   className="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 flex items-center gap-1.5 transition-colors shadow-2xs"

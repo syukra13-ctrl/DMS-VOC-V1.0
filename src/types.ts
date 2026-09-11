@@ -22,6 +22,8 @@ export interface VOCTicket {
   category: string;
   complaint_detail: string;
   attachment_url: string;
+  attendance_doc_url?: string;
+  minutes_doc_url?: string;
   operation_lead: string;
   status: 'DRAFT' | 'OPEN' | 'ON PROGRESS' | 'COMPLETE' | 'REVIEW' | 'DONE';
   created_at: string;

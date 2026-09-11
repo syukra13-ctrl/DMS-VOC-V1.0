@@ -2,7 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Edit3, Trash2, Shield, Eye, RefreshCw, Plus, AlertTriangle, X, Download,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Upload,
-  FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Circle, Loader2, CheckCircle2, BadgeCheck
+  FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Circle, Loader2, CheckCircle2, BadgeCheck,
+  FileText, ExternalLink, ShieldCheck
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { VOCTicket, User } from '../types.js';
@@ -63,6 +64,27 @@ export default function VOCRegistry({
   const [reviewDecision, setReviewDecision] = useState<'Approve' | 'Return'>('Approve');
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewRating, setReviewRating] = useState<number>(5);
+  const [activeReviewTab, setActiveReviewTab] = useState<'complaint' | 'attendance' | 'minutes'>('complaint');
+  const [imageLoadError, setImageLoadError] = useState(false);
+
+  const formatAttachmentUrl = (rawUrl?: string): string => {
+    if (!rawUrl) return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('.private.blob.vercel-storage.com')) {
+      return `/api/attachments/proxy?url=${encodeURIComponent(trimmed)}`;
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('/uploads/')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('uploads/')) {
+      return '/' + trimmed;
+    }
+    return `/uploads/${trimmed}`;
+  };
 
   // Delete Confirmation Modal state
   const [deletingVocNumber, setDeletingVocNumber] = useState<string | null>(null);
@@ -1784,6 +1806,10 @@ export default function VOCRegistry({
                               onClick={() => {
                                 setReviewingTicket(t);
                                 setReviewNotes('');
+                                setReviewDecision('Approve');
+                                setReviewRating(5);
+                                setActiveReviewTab('complaint');
+                                setImageLoadError(false);
                               }}
                               className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-md transition-all border border-amber-200 shadow-2xs hover:scale-105 active:scale-95 cursor-pointer"
                               title="Review & Approve VOC"
@@ -1916,158 +1942,361 @@ export default function VOCRegistry({
         </div>
       </div>
 
-      {/* 6. Unified Operational Review Modal Dialog */}
+      {/* 6. Executive 2-Panel Operational Review Modal Dialog */}
       {reviewingTicket && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
           <form
             onSubmit={handleReviewSubmit}
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in duration-150"
+            className="bg-white rounded-2xl md:rounded-3xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in duration-150"
           >
-            <div className="flex justify-between items-start border-b border-slate-100 pb-2.5">
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 block uppercase">Operational Review Workflow</span>
-                <h3 className="text-base font-bold text-slate-800">Review VOC {reviewingTicket.voc_number}</h3>
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-800">Verifikasi & Review VOC {reviewingTicket.voc_number}</h3>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                      {reviewingTicket.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Verifikasi 3 dokumen pembuktian dan tetapkan evaluasi penanganan operasional.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setReviewingTicket(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100"
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-200/60 transition-colors cursor-pointer"
+                title="Tutup Modal"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3.5 text-xs">
-              {/* Decision Toggle */}
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Aksi Keputusan *</label>
-                <div className="grid grid-cols-2 gap-2">
+            {/* Modal Body: 2 Panel Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto divide-y md:divide-y-0 md:divide-x divide-slate-200">
+              {/* Left Panel: 3 Dokumen Bukti Pratinjau (md:col-span-7) */}
+              <div className="md:col-span-7 p-5 bg-slate-50/40 flex flex-col space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-blue-600" />
+                    Pratinjau Dokumen Bukti (3 Lampiran)
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-semibold">
+                    {[reviewingTicket.attachment_url, reviewingTicket.attendance_doc_url, reviewingTicket.minutes_doc_url].filter(Boolean).length}/3 Tersedia
+                  </span>
+                </div>
+
+                {/* 3 Document Tabs */}
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 rounded-xl">
+                  {/* Tab 1: Bukti Keluhan */}
                   <button
                     type="button"
-                    onClick={() => setReviewDecision('Approve')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      reviewDecision === 'Approve'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-100'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    onClick={() => { setActiveReviewTab('complaint'); setImageLoadError(false); }}
+                    className={`py-2 px-2 rounded-lg text-left transition-all cursor-pointer flex flex-col ${
+                      activeReviewTab === 'complaint'
+                        ? 'bg-white text-blue-900 shadow-xs font-bold'
+                        : 'text-slate-600 hover:bg-white/60 font-medium'
                     }`}
                   >
-                    🟢 Approve
+                    <span className="text-[11px] truncate">1. Bukti Keluhan</span>
+                    <span className="text-[9px] flex items-center gap-1 mt-0.5">
+                      {reviewingTicket.attachment_url ? (
+                        <span className="text-emerald-600 font-bold">● Ada</span>
+                      ) : (
+                        <span className="text-slate-400">○ Kosong</span>
+                      )}
+                    </span>
                   </button>
+
+                  {/* Tab 2: Dokumen Absen */}
                   <button
                     type="button"
-                    onClick={() => setReviewDecision('Return')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      reviewDecision === 'Return'
-                        ? 'bg-rose-50 text-rose-700 border-rose-300 ring-2 ring-rose-100'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    onClick={() => { setActiveReviewTab('attendance'); setImageLoadError(false); }}
+                    className={`py-2 px-2 rounded-lg text-left transition-all cursor-pointer flex flex-col ${
+                      activeReviewTab === 'attendance'
+                        ? 'bg-white text-indigo-900 shadow-xs font-bold'
+                        : 'text-slate-600 hover:bg-white/60 font-medium'
                     }`}
                   >
-                    🔴 Reject / Return
+                    <span className="text-[11px] truncate">2. Dokumen Absen</span>
+                    <span className="text-[9px] flex items-center gap-1 mt-0.5">
+                      {reviewingTicket.attendance_doc_url ? (
+                        <span className="text-emerald-600 font-bold">● Ada</span>
+                      ) : (
+                        <span className="text-slate-400">○ Kosong</span>
+                      )}
+                    </span>
+                  </button>
+
+                  {/* Tab 3: Dokumen Notulensi */}
+                  <button
+                    type="button"
+                    onClick={() => { setActiveReviewTab('minutes'); setImageLoadError(false); }}
+                    className={`py-2 px-2 rounded-lg text-left transition-all cursor-pointer flex flex-col ${
+                      activeReviewTab === 'minutes'
+                        ? 'bg-white text-teal-900 shadow-xs font-bold'
+                        : 'text-slate-600 hover:bg-white/60 font-medium'
+                    }`}
+                  >
+                    <span className="text-[11px] truncate">3. Notulensi</span>
+                    <span className="text-[9px] flex items-center gap-1 mt-0.5">
+                      {reviewingTicket.minutes_doc_url ? (
+                        <span className="text-emerald-600 font-bold">● Ada</span>
+                      ) : (
+                        <span className="text-slate-400">○ Kosong</span>
+                      )}
+                    </span>
                   </button>
                 </div>
+
+                {/* Document Viewer Frame */}
+                <div className="flex-1 min-h-[300px] bg-slate-900/5 rounded-2xl border border-slate-200/80 p-3 flex flex-col items-center justify-center relative overflow-hidden">
+                  {(() => {
+                    const currentDocUrl = activeReviewTab === 'complaint'
+                      ? reviewingTicket.attachment_url
+                      : activeReviewTab === 'attendance'
+                      ? reviewingTicket.attendance_doc_url
+                      : reviewingTicket.minutes_doc_url;
+
+                    const docLabel = activeReviewTab === 'complaint'
+                      ? 'Lampiran Bukti Keluhan'
+                      : activeReviewTab === 'attendance'
+                      ? 'Dokumen Absen Pembinaan Driver'
+                      : 'Dokumen Notulensi Pembinaan Driver';
+
+                    if (!currentDocUrl) {
+                      return (
+                        <div className="flex flex-col items-center justify-center text-center p-6 space-y-2">
+                          <div className="w-12 h-12 rounded-full bg-slate-200/80 flex items-center justify-center text-slate-400">
+                            <FileText className="w-6 h-6" />
+                          </div>
+                          <h4 className="text-xs font-bold text-slate-700">Berkas Belum Diunggah</h4>
+                          <p className="text-[11px] text-slate-400 max-w-xs leading-relaxed">
+                            {activeReviewTab === 'complaint'
+                              ? 'Tidak ada bukti keluhan awal yang dilampirkan pada Step 1.'
+                              : activeReviewTab === 'attendance'
+                              ? 'Operation Lead belum melampirkan dokumen absen pembinaan di Step 2.'
+                              : 'Operation Lead belum melampirkan dokumen notulensi bimbingan di Step 2.'}
+                          </p>
+                        </div>
+                      );
+                    }
+
+                    const isPdf = currentDocUrl.toLowerCase().endsWith('.pdf');
+                    const isImg = currentDocUrl.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif)/) || currentDocUrl.startsWith('data:image');
+
+                    return (
+                      <div className="w-full h-full flex flex-col items-center justify-between space-y-2">
+                        <div className="w-full flex items-center justify-between text-[11px] font-semibold text-slate-600 px-1">
+                          <span className="truncate max-w-[200px] font-mono text-[10px]">
+                            {currentDocUrl.split('/').pop() || currentDocUrl}
+                          </span>
+                          <a
+                            href={formatAttachmentUrl(currentDocUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-blue-600 hover:underline flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Buka di Tab Baru
+                          </a>
+                        </div>
+
+                        <div className="flex-1 w-full flex items-center justify-center overflow-hidden max-h-[300px]">
+                          {isImg ? (
+                            <img
+                              src={formatAttachmentUrl(currentDocUrl)}
+                              alt={docLabel}
+                              onError={() => setImageLoadError(true)}
+                              className="max-h-[290px] max-w-full rounded-xl object-contain shadow-xs border border-slate-200 bg-white"
+                            />
+                          ) : isPdf ? (
+                            <iframe
+                              src={formatAttachmentUrl(currentDocUrl)}
+                              title={docLabel}
+                              className="w-full h-[290px] rounded-xl border border-slate-200 bg-white"
+                            />
+                          ) : (
+                            <div className="text-center p-4">
+                              <FileText className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+                              <span className="text-xs font-bold text-slate-700 block mb-2">{docLabel}</span>
+                              <a
+                                href={formatAttachmentUrl(currentDocUrl)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1"
+                              >
+                                Unduh / Lihat Berkas
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
 
-              {/* Auto fields shown to user */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/50 text-slate-600">
-                <div>
-                  <span className="text-[9px] font-bold text-slate-400 block uppercase">Reviewer</span>
-                  <span className="font-semibold text-slate-800">{user.username}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] font-bold text-slate-400 block uppercase">Role</span>
-                  <span className="font-semibold text-slate-800">{user.role}</span>
-                </div>
-                <div className="mt-1">
-                  <span className="text-[9px] font-bold text-slate-400 block uppercase">Review Date</span>
-                  <span className="font-semibold text-slate-800">{formatDateWIB(new Date())}</span>
-                </div>
-                <div className="mt-1">
-                  <span className="text-[9px] font-bold text-slate-400 block uppercase">Review Time</span>
-                  <span className="font-semibold text-slate-800">{formatDateTimeWIB(new Date()).split(' ')[1] || ''}</span>
-                </div>
-              </div>
+              {/* Right Panel: Keputusan & Evaluasi Reviewer (md:col-span-5) */}
+              <div className="md:col-span-5 p-5 bg-white flex flex-col justify-between space-y-4">
+                <div className="space-y-3.5">
+                  {/* Summary Box */}
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-150 space-y-1.5 text-xs text-slate-600">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Customer:</span>
+                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{reviewingTicket.customer}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Pengemudi:</span>
+                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{reviewingTicket.driver_name || reviewingTicket.driver_id || '—'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Operation Lead:</span>
+                      <span className="font-bold text-slate-800 truncate max-w-[170px]">{reviewingTicket.operation_lead || '—'}</span>
+                    </div>
+                    {reviewingTicket.corrective_action && (
+                      <div className="pt-1 border-t border-slate-200/60">
+                        <span className="text-slate-400 font-medium block text-[10px]">Tindakan Korektif (CAPA):</span>
+                        <p className="font-semibold text-slate-700 text-[11px] line-clamp-2 mt-0.5">
+                          {reviewingTicket.corrective_action}
+                        </p>
+                      </div>
+                    )}
+                  </div>
 
-              {/* Ticket mini summary */}
-              <div className="p-3 bg-blue-50/50 rounded-xl border border-blue-100 space-y-1 text-slate-600">
-                <p><span className="font-bold text-slate-800">Customer:</span> {reviewingTicket.customer}</p>
-                <p><span className="font-bold text-slate-800">Driver:</span> {reviewingTicket.driver_name}</p>
-                <p><span className="font-bold text-slate-800">Corrective Action:</span> {reviewingTicket.corrective_action || 'N/A'}</p>
-              </div>
-
-              {/* Star Rating Selection ONLY shown if Approve */}
-              {reviewDecision === 'Approve' && (
-                <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider">
-                      Penilaian Evaluasi Performa OL (1 - 5 Bintang) *
+                  {/* Decision Selector */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      Keputusan Reviewer *
                     </label>
-                    <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                      {reviewRating === 1 && '⭐1 - Sangat Buruk'}
-                      {reviewRating === 2 && '⭐2 - Buruk'}
-                      {reviewRating === 3 && '⭐3 - Cukup'}
-                      {reviewRating === 4 && '⭐4 - Baik'}
-                      {reviewRating === 5 && '⭐5 - Sangat Baik'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 pt-0.5">
-                    {[1, 2, 3, 4, 5].map(star => (
+                    <div className="grid grid-cols-2 gap-2">
                       <button
-                        key={star}
                         type="button"
-                        onClick={() => setReviewRating(star)}
-                        className={`p-1 rounded-md text-base transition-transform hover:scale-110 cursor-pointer ${
-                          star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                        onClick={() => setReviewDecision('Approve')}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          reviewDecision === 'Approve'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-400 ring-2 ring-emerald-100 shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                         }`}
-                        title={`Rating ${star} Star`}
                       >
-                        ★
+                        🟢 Setujui (Approve)
                       </button>
-                    ))}
-                    <span className="text-xs font-black text-slate-700 ml-2">
-                      {reviewRating} / 5
-                    </span>
+                      <button
+                        type="button"
+                        onClick={() => setReviewDecision('Return')}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          reviewDecision === 'Return'
+                            ? 'bg-rose-50 text-rose-700 border-rose-400 ring-2 ring-rose-100 shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        🔴 Kembalikan (Return)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Rating Performa OL (Hanya jika Approve) */}
+                  {reviewDecision === 'Approve' && (
+                    <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[11px] font-bold text-amber-900 uppercase tracking-wide">
+                          Penilaian Evaluasi Performa OL *
+                        </label>
+                        <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                          {reviewRating === 1 && '⭐1 - Sangat Buruk'}
+                          {reviewRating === 2 && '⭐2 - Buruk'}
+                          {reviewRating === 3 && '⭐3 - Cukup'}
+                          {reviewRating === 4 && '⭐4 - Baik'}
+                          {reviewRating === 5 && '⭐5 - Sangat Baik'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 pt-0.5">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            className={`p-1 rounded-md text-base transition-transform hover:scale-110 cursor-pointer ${
+                              star <= reviewRating ? 'text-amber-500 font-bold' : 'text-slate-300'
+                            }`}
+                            title={`Rating ${star} Star`}
+                          >
+                            ★
+                          </button>
+                        ))}
+                        <span className="text-xs font-black text-slate-700 ml-2">
+                          {reviewRating} / 5
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Textarea for Notes / Rejection Reason */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      {reviewDecision === 'Approve' ? 'Catatan Review Penutupan (Opsional)' : 'Alasan Penolakan / Pengembalian ke OL *'}
+                    </label>
+                    <textarea
+                      required={reviewDecision === 'Return'}
+                      rows={3}
+                      value={reviewNotes}
+                      onChange={e => setReviewNotes(e.target.value)}
+                      placeholder={
+                        reviewDecision === 'Approve'
+                          ? 'Tuliskan catatan verifikasi atau arahan penutupan (opsional)...'
+                          : 'Tuliskan bagian mana yang perlu diperbaiki oleh OL (wajib)...'
+                      }
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 transition-colors resize-none placeholder:text-slate-400 font-medium text-slate-800"
+                    />
+                  </div>
+
+                  {/* Reviewer Metadata */}
+                  <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/60 text-[11px] text-slate-600">
+                    <div>
+                      <span className="text-[9px] uppercase text-slate-400 block font-bold">Reviewer</span>
+                      <span className="font-semibold text-slate-800">{user?.username}</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase text-slate-400 block font-bold">Role</span>
+                      <span className="font-semibold text-slate-800">{user?.role}</span>
+                    </div>
+                    <div className="mt-1">
+                      <span className="text-[9px] uppercase text-slate-400 block font-bold">Tanggal Review</span>
+                      <span className="font-semibold text-slate-800">{formatDateWIB(new Date())}</span>
+                    </div>
+                    <div className="mt-1">
+                      <span className="text-[9px] uppercase text-slate-400 block font-bold">Waktu</span>
+                      <span className="font-semibold text-slate-800">{formatDateTimeWIB(new Date()).split(' ')[1] || ''}</span>
+                    </div>
                   </div>
                 </div>
-              )}
 
-              {/* Textarea for Notes / Rejection Reason */}
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-semibold">
-                  {reviewDecision === 'Approve' ? 'Review Notes (Opsional)' : 'Alasan Penolakan / Pengembalian *'}
-                </label>
-                <textarea
-                  required={reviewDecision === 'Return'}
-                  rows={3}
-                  value={reviewNotes}
-                  onChange={e => setReviewNotes(e.target.value)}
-                  placeholder={
-                    reviewDecision === 'Approve'
-                      ? 'Catatan penutupan (opsional)...'
-                      : 'Masukkan alasan penolakan/pengembalian (wajib)...'
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-500 transition-colors resize-none placeholder:text-slate-400 font-medium"
-                />
+                {/* Footer Buttons */}
+                <div className="flex justify-end items-center gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setReviewingTicket(null)}
+                    className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold border border-slate-200 transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className={`px-5 py-2 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-md ${
+                      reviewDecision === 'Approve'
+                        ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'
+                        : 'bg-rose-600 hover:bg-rose-700 shadow-rose-200'
+                    }`}
+                  >
+                    {reviewDecision === 'Approve' ? '✓ Konfirmasi Selesai & Tutup' : '✕ Konfirmasi Kembalikan ke OL'}
+                  </button>
+                </div>
               </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setReviewingTicket(null)}
-                className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold border border-slate-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className={`px-4 py-2 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs ${
-                  reviewDecision === 'Approve'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-rose-600 hover:bg-rose-700'
-                }`}
-              >
-                {reviewDecision === 'Approve' ? 'Confirm Approve & Close' : 'Confirm Reject & Return'}
-              </button>
             </div>
           </form>
         </div>

@@ -214,6 +214,8 @@ model VocHeader {
   category             String
   complaint_detail     String
   attachment_url       String
+  attendance_doc_url   String    @default("")
+  minutes_doc_url      String    @default("")
   operation_lead       String
   status               String    @default("Open")
   created_at           String

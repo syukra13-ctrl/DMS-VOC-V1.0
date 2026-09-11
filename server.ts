@@ -1552,10 +1552,25 @@ app.get('/api/voc/:vocNumber', async (req, res) => {
   }
 });
 
-// Direct file upload handler for VOC Wizard Attachments (supports local storage & Vercel Blob)
+// Direct file upload handler for VOC Attachments (complaint, attendance, minutes - supports local storage & Vercel Blob)
 app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.single('file'), async (req, res) => {
   const { vocNumber } = req.params;
   const username = (req as any).user.username;
+  const docType = (req.query.type as string) || (req.body?.type as string) || 'complaint';
+
+  let targetField: 'attachment_url' | 'attendance_doc_url' | 'minutes_doc_url' = 'attachment_url';
+  let labelDoc = 'Lampiran bukti keluhan';
+  let activityLog = 'Attachment Uploaded';
+
+  if (docType === 'attendance') {
+    targetField = 'attendance_doc_url';
+    labelDoc = 'Dokumen Absen';
+    activityLog = 'Attendance Document Uploaded';
+  } else if (docType === 'minutes') {
+    targetField = 'minutes_doc_url';
+    labelDoc = 'Dokumen Notulensi';
+    activityLog = 'Minutes Document Uploaded';
+  }
 
   try {
     if (!req.file) {
@@ -1572,20 +1587,20 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
       return;
     }
 
-    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(req.file.mimetype)) {
       if (req.file.path && fs.existsSync(req.file.path)) {
         try { fs.unlinkSync(req.file.path); } catch (e) {}
       }
-      res.status(400).json({ success: false, message: 'Tipe file tidak diizinkan! Hanya PDF, JPG, atau PNG.' });
+      res.status(400).json({ success: false, message: 'Tipe file tidak diizinkan! Hanya PDF, JPG, PNG, atau WEBP.' });
       return;
     }
 
-    if (req.file.size > 3 * 1024 * 1024) {
+    if (req.file.size > 5 * 1024 * 1024) {
       if (req.file.path && fs.existsSync(req.file.path)) {
         try { fs.unlinkSync(req.file.path); } catch (e) {}
       }
-      res.status(400).json({ success: false, message: 'Ukuran file melebihi batas maksimal 3MB.' });
+      res.status(400).json({ success: false, message: 'Ukuran file melebihi batas maksimal 5MB.' });
       return;
     }
 
@@ -1620,15 +1635,16 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
       }
     }
 
-    if (ticket.attachment_url) {
-      if (ticket.attachment_url.startsWith('http') && process.env.BLOB_READ_WRITE_TOKEN) {
+    const previousUrl = (ticket as any)[targetField];
+    if (previousUrl) {
+      if (previousUrl.startsWith('http') && process.env.BLOB_READ_WRITE_TOKEN) {
         try {
-          await del(ticket.attachment_url);
+          await del(previousUrl);
         } catch (delErr) {
           console.error(`Failed to delete previous Vercel Blob file:`, delErr);
         }
-      } else if (ticket.attachment_url.startsWith('/uploads/')) {
-        const localPath = path.join(process.cwd(), 'public', ticket.attachment_url);
+      } else if (previousUrl.startsWith('/uploads/')) {
+        const localPath = path.join(process.cwd(), 'public', previousUrl);
         if (fs.existsSync(localPath)) {
           try { fs.unlinkSync(localPath); } catch (e) {}
         }
@@ -1636,7 +1652,7 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
     }
 
     const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
-      attachment_url: attachmentUrl,
+      [targetField]: attachmentUrl,
       updated_at: new Date().toISOString(),
       updated_by: username,
     });
@@ -1644,22 +1660,23 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
     await PrismaService.addTimelineRecord(
       vocNumber,
       username,
-      'Attachment Uploaded',
-      `Attachment file ${req.file.originalname} uploaded successfully.`
+      activityLog,
+      `${labelDoc} (${req.file.originalname}) berhasil diunggah.`
     );
 
     res.json({
       success: true,
-      message: 'Lampiran bukti berhasil diunggah.',
+      message: `${labelDoc} berhasil diunggah.`,
       data: updated,
-      attachment_url: attachmentUrl,
+      url: attachmentUrl,
+      field: targetField,
     });
   } catch (err: any) {
     console.error('Direct upload error:', err);
     if (req.file?.path && fs.existsSync(req.file.path)) {
       try { fs.unlinkSync(req.file.path); } catch (e) {}
     }
-    res.status(500).json({ success: false, message: err.message || 'Gagal mengunggah lampiran.' });
+    res.status(500).json({ success: false, message: err.message || 'Gagal mengunggah file.' });
   }
 });
 
@@ -1812,10 +1829,22 @@ app.post('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
   }
 });
 
-// Delete attachment URL and delete file from Vercel Blob
+// Delete attachment URL (complaint, attendance, or minutes) and delete file from storage
 app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
   const { vocNumber } = req.params;
   const username = (req as any).user.username;
+  const docType = (req.query.type as string) || (req.body?.type as string) || 'complaint';
+
+  let targetField: 'attachment_url' | 'attendance_doc_url' | 'minutes_doc_url' = 'attachment_url';
+  let labelDoc = 'Lampiran bukti keluhan';
+
+  if (docType === 'attendance') {
+    targetField = 'attendance_doc_url';
+    labelDoc = 'Dokumen Absen';
+  } else if (docType === 'minutes') {
+    targetField = 'minutes_doc_url';
+    labelDoc = 'Dokumen Notulensi';
+  }
 
   try {
     const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
@@ -1824,16 +1853,17 @@ app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
       return;
     }
 
-    if (ticket.attachment_url) {
-      if (ticket.attachment_url.startsWith('http')) {
+    const currentUrl = (ticket as any)[targetField];
+    if (currentUrl) {
+      if (currentUrl.startsWith('http') && process.env.BLOB_READ_WRITE_TOKEN) {
         try {
-          await del(ticket.attachment_url);
-          console.log(`Successfully deleted Vercel Blob file: ${ticket.attachment_url}`);
+          await del(currentUrl);
+          console.log(`Successfully deleted Vercel Blob file: ${currentUrl}`);
         } catch (delErr: any) {
-          console.error(`Failed to delete Vercel Blob file (${ticket.attachment_url}):`, delErr);
+          console.error(`Failed to delete Vercel Blob file (${currentUrl}):`, delErr);
         }
-      } else if (ticket.attachment_url.startsWith('/uploads/')) {
-        const localPath = path.join(process.cwd(), 'public', ticket.attachment_url);
+      } else if (currentUrl.startsWith('/uploads/')) {
+        const localPath = path.join(process.cwd(), 'public', currentUrl);
         if (fs.existsSync(localPath)) {
           try { fs.unlinkSync(localPath); } catch (e) {}
         }
@@ -1842,7 +1872,7 @@ app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
 
     // Update ticket in database to remove attachment URL
     const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
-      attachment_url: '',
+      [targetField]: '',
       updated_at: new Date().toISOString(),
       updated_by: username,
     });
@@ -1851,14 +1881,15 @@ app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
     await PrismaService.addTimelineRecord(
       vocNumber,
       username,
-      'Attachment Removed',
-      `Attachment file removed.`
+      `${labelDoc} Removed`,
+      `${labelDoc} dihapus.`
     );
 
     res.json({
       success: true,
-      message: 'Attachment deleted successfully.',
+      message: `${labelDoc} berhasil dihapus.`,
       data: updated,
+      field: targetField,
     });
   } catch (err: any) {
     console.error('Delete attachment error:', err);

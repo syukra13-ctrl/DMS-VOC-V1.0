@@ -1023,6 +1023,8 @@ export class VocService {
         solution: body.solution || existing.solution,
         progress_notes: body.progress_notes || existing.progress_notes,
         progress_status: body.progress_status || existing.progress_status,
+        attendance_doc_url: body.attendance_doc_url !== undefined ? body.attendance_doc_url : existing.attendance_doc_url,
+        minutes_doc_url: body.minutes_doc_url !== undefined ? body.minutes_doc_url : existing.minutes_doc_url,
         response_date,
         status: nextStatus,
         updated_by: username,
@@ -1046,7 +1048,7 @@ export class VocService {
     }
   }
 
-  // 6. Transaction Engine: Save Wizard Step 3 Closing & Review
+  // 6. Transaction Engine: Save Wizard Step 3 Closing & Submit to Reviewer
   public static async executeSaveStep3Transaction(
     username: string,
     vocNumber: string,
@@ -1068,13 +1070,15 @@ export class VocService {
 
     try {
       const completion_date = isComplete ? new Date().toISOString() : existing.completion_date;
-      const nextStatus = isComplete ? 'COMPLETE' : existing.status;
+      const nextStatus = isComplete ? 'REVIEW' : existing.status;
 
       const updatedFields: any = {
         agreement_date: body.agreement_date || existing.agreement_date,
         execution_date: body.execution_date || existing.execution_date,
         closing_notes: body.closing_notes || existing.closing_notes,
         internal_notes: body.internal_notes || existing.internal_notes,
+        attendance_doc_url: body.attendance_doc_url !== undefined ? body.attendance_doc_url : existing.attendance_doc_url,
+        minutes_doc_url: body.minutes_doc_url !== undefined ? body.minutes_doc_url : existing.minutes_doc_url,
         completion_date,
         status: nextStatus,
         updated_by: username,
@@ -1083,8 +1087,8 @@ export class VocService {
 
       const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updatedFields);
 
-      const timelineActivity = isComplete ? 'VOC Completed' : 'Closure Details Saved';
-      const timelineComment = isComplete ? 'VOC marked as Completed. Status set to Complete and awaiting reviewer approval.' : 'Closure details saved.';
+      const timelineActivity = isComplete ? 'Diajukan ke Reviewer' : 'Catatan Penutupan Disimpan';
+      const timelineComment = isComplete ? 'Penanganan selesai dan tiket diajukan ke Reviewer untuk peninjauan akhir.' : 'Draft catatan penutupan kasus disimpan.';
 
       await PrismaService.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
       await PrismaService.logEvent(username, 'UPDATE_VOC_ACTIONS', 'VOC_MODULE', `Saved step 3 details for VOC ${vocNumber}. Is Complete: ${isComplete}`);

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   FileText, CheckCircle2, Shield, AlertTriangle, Clock, ArrowRight, ArrowLeft,
   Save, Calendar, MapPin, User as UserIcon, HelpCircle, Upload, Heart, ChevronRight,
-  TrendingUp, Activity, UserCheck, Star, Trash2, File, X, AlertOctagon
+  TrendingUp, Activity, UserCheck, Star, Trash2, File, X, AlertOctagon, Send
 } from 'lucide-react';
 import { VOCTicket, User, TimelineEntry } from '../types.js';
 import { t, translateStatus, translatePriority, formatDate } from '../locales/id.js';
@@ -36,6 +36,8 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     category: '',
     complaint_detail: '',
     attachment_url: '',
+    attendance_doc_url: '',
+    minutes_doc_url: '',
     operation_lead: user.full_name || user.username,
     status: 'NEW',
     voc_type: '',
@@ -131,8 +133,8 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
   });
 
   // Attachment upload and progress state variables
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [uploading, setUploading] = useState<boolean>(false);
+  const [uploadProgress, setUploadProgress] = useState<Record<string, number | null>>({});
+  const [uploadingType, setUploadingType] = useState<string | null>(null);
 
   // Synchronize selection values into search inputs for EDIT mode compatibility
   useEffect(() => {
@@ -227,9 +229,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
   const getInitialStepFromStatus = (status?: string): number => {
     if (!status) return 1;
     const s = status.toUpperCase().trim();
-    if (s === 'NEW' || s === 'OPEN') return 2;
-    if (['ON PROGRESS', 'ON_PROGRESS', 'UNDER INVESTIGATION', 'ACTION IN PROGRESS', 'RETURNED'].includes(s)) return 3;
-    if (['COMPLETE', 'REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'RESOLVED', 'CLOSED'].includes(s)) return 4;
+    if (s === 'NEW' || s === 'OPEN') return 1;
+    if (['ON PROGRESS', 'ON_PROGRESS', 'UNDER INVESTIGATION', 'ACTION IN PROGRESS', 'RETURNED'].includes(s)) return 2;
+    if (['COMPLETE', 'REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'RESOLVED', 'CLOSED', 'DONE'].includes(s)) return 3;
     return 1;
   };
 
@@ -479,9 +481,9 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
             }
           } else if (stepToSave === 3) {
             if (isDraft) {
-              onShowToast('Draft Langkah 3 (Closing) berhasil disimpan!', 'success');
+              onShowToast('Draft Langkah 3 (Kesepakatan & Penutupan) berhasil disimpan!', 'success');
             } else {
-              onShowToast('VOC berhasil diselesaikan! Menunggu Review dari Function Head.', 'success');
+              onShowToast('Tiket VOC berhasil diajukan ke Reviewer!', 'success');
               onNavigate('registry');
             }
           }
@@ -500,26 +502,39 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     }
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, docType: 'complaint' | 'attendance' | 'minutes' = 'complaint') => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // 1. Validasi tipe file & ukuran di frontend
-    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png'];
+    // 1. Validasi tipe file & batas ukuran maks 5MB
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
-      onShowToast('Tipe file tidak diizinkan! Hanya PDF, JPG, atau PNG.', 'error');
+      onShowToast('Tipe file tidak diizinkan! Hanya PDF, JPG, PNG, atau WEBP.', 'error');
       e.target.value = '';
       return;
     }
 
-    if (file.size > 3 * 1024 * 1024) {
-      onShowToast('Ukuran file melebihi batas maksimal 3MB!', 'error');
+    if (file.size > 5 * 1024 * 1024) {
+      onShowToast('Ukuran file melebihi batas maksimal 5MB!', 'error');
       e.target.value = '';
       return;
     }
 
-    setUploading(true);
-    setUploadProgress(10);
+    const vocNum = localEditingTicketNumber || ticketData.voc_number;
+    if (!vocNum) {
+      onShowToast('Silakan simpan draft tiket terlebih dahulu sebelum mengunggah dokumen.', 'error');
+      return;
+    }
+
+    const docLabels: Record<string, string> = {
+      complaint: 'Lampiran Bukti Keluhan',
+      attendance: 'Dokumen Absen Pembinaan',
+      minutes: 'Dokumen Notulensi Pembinaan'
+    };
+    const label = docLabels[docType] || 'Dokumen';
+
+    setUploadingType(docType);
+    setUploadProgress(prev => ({ ...prev, [docType]: 10 }));
 
     try {
       const formData = new FormData();
@@ -531,7 +546,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) {
             const pct = Math.round((event.loaded / event.total) * 90);
-            setUploadProgress(Math.max(10, pct));
+            setUploadProgress(prev => ({ ...prev, [docType]: Math.max(10, pct) }));
           }
         };
 
@@ -549,7 +564,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         xhr.ontimeout = () => reject(new Error('Waktu pengunggahan habis (Timeout 60 detik).'));
         xhr.onabort = () => reject(new Error('Pengunggahan file dibatalkan.'));
 
-        xhr.open('POST', `/api/voc/${localEditingTicketNumber}/attachment/direct-upload`);
+        xhr.open('POST', `/api/voc/${encodeURIComponent(vocNum)}/attachment/direct-upload?type=${docType}`);
         xhr.timeout = 60000;
         xhr.send(formData);
       });
@@ -560,26 +575,40 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         const updatedTicket = res.response.data;
         setTicketData(updatedTicket);
         if (onUpdateTicket) onUpdateTicket(updatedTicket);
-        setUploadProgress(100);
-        onShowToast('File lampiran bukti berhasil diunggah!', 'success');
+        setUploadProgress(prev => ({ ...prev, [docType]: 100 }));
+        onShowToast(`${label} berhasil diunggah!`, 'success');
       } else {
-        onShowToast(res.response?.message || 'Gagal mengunggah file lampiran.', 'error');
+        onShowToast(res.response?.message || `Gagal mengunggah ${label}.`, 'error');
       }
     } catch (err: any) {
       console.error('File upload error:', err);
       onShowToast(err.message || 'Kesalahan saat mengunggah file.', 'error');
     } finally {
-      setUploading(false);
-      setUploadProgress(null);
+      setUploadingType(null);
+      setUploadProgress(prev => ({ ...prev, [docType]: null }));
       e.target.value = '';
     }
   };
 
-  const handleDeleteAttachment = async () => {
-    if (!window.confirm('Apakah Anda yakin ingin menghapus lampiran ini?')) return;
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    handleFileUpload(e, 'complaint');
+  };
+
+  const handleDeleteAttachment = async (docType: 'complaint' | 'attendance' | 'minutes' = 'complaint') => {
+    const docLabels: Record<string, string> = {
+      complaint: 'lampiran bukti keluhan',
+      attendance: 'dokumen absen pembinaan',
+      minutes: 'dokumen notulensi pembinaan'
+    };
+    const label = docLabels[docType] || 'dokumen lampiran';
+
+    if (!window.confirm(`Apakah Anda yakin ingin menghapus ${label} ini?`)) return;
+    const vocNum = localEditingTicketNumber || ticketData.voc_number;
+    if (!vocNum) return;
+
     setLoading(true);
     try {
-      const res = await fetch(`/api/voc/${localEditingTicketNumber}/attachment`, {
+      const res = await fetch(`/api/voc/${encodeURIComponent(vocNum)}/attachment?type=${docType}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -587,13 +616,13 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
         const updatedTicket = json.data;
         setTicketData(updatedTicket);
         if (onUpdateTicket) onUpdateTicket(updatedTicket);
-        onShowToast('Lampiran bukti berhasil dihapus!', 'success');
+        onShowToast(`${docLabels[docType] || 'Dokumen'} berhasil dihapus!`, 'success');
       } else {
-        const errJson = await res.json();
-        onShowToast(errJson.message || 'Gagal menghapus lampiran.', 'error');
+        const errJson = await res.json().catch(() => ({}));
+        onShowToast(errJson.message || `Gagal menghapus ${label}.`, 'error');
       }
     } catch (err) {
-      onShowToast('Kesalahan koneksi saat menghapus lampiran.', 'error');
+      onShowToast('Kesalahan koneksi saat menghapus dokumen.', 'error');
     } finally {
       setLoading(false);
     }
@@ -625,20 +654,20 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
 
   const isComplaint = (ticketData.voc_type || 'Komplain') === 'Komplain';
   const steps = [
-    { step: 1, label: 'Input VOC', desc: 'Step 1' },
-    { step: 2, label: 'Investigation & Resolution', desc: 'Step 2' },
-    { step: 3, label: 'Closing & Review', desc: 'Step 3' }
+    { step: 1, label: 'Input VOC', desc: 'Pencatatan & Bukti' },
+    { step: 2, label: 'Investigasi & Resolusi', desc: 'Investigasi & Dokumen' },
+    { step: 3, label: 'Kesepakatan & Penutupan', desc: 'Customer & Ajukan Review' }
   ];
 
   const statusUpper = (ticketData.status || '').toUpperCase();
   const isStep1Saved = !!localEditingTicketNumber && statusUpper !== 'DRAFT';
-  const isStep2Disabled = !isDemoMode && (!isStep1Saved || ['COMPLETE', 'REVIEW', 'DONE'].includes(statusUpper));
-  const isStep3Disabled = !isDemoMode && (!localEditingTicketNumber || ['DRAFT', 'OPEN', 'ON PROGRESS'].includes(statusUpper) || statusUpper === 'DONE');
+  const isStep2Disabled = !isDemoMode && (!isStep1Saved || ['DONE', 'CLOSED'].includes(statusUpper));
+  const isStep3Disabled = !isDemoMode && (!localEditingTicketNumber || ['DONE', 'CLOSED'].includes(statusUpper));
 
   const isStepCompleted = (stepNum: number) => {
     if (stepNum === 1) return isStep1Saved;
-    if (stepNum === 2) return ['COMPLETE', 'REVIEW', 'DONE'].includes(statusUpper);
-    if (stepNum === 3) return ['REVIEW', 'DONE'].includes(statusUpper);
+    if (stepNum === 2) return ['COMPLETE', 'REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'DONE', 'CLOSED'].includes(statusUpper);
+    if (stepNum === 3) return ['REVIEW', 'DONE', 'CLOSED'].includes(statusUpper);
     return false;
   };
 
@@ -1186,16 +1215,16 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                                 Ganti File
                                 <input
                                   type="file"
-                                  accept="application/pdf,image/jpeg,image/png"
-                                  onChange={handleFileChange}
+                                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                                  onChange={e => handleFileUpload(e, 'complaint')}
                                   className="hidden"
                                 />
                               </label>
 
                               <button
                                 type="button"
-                                onClick={handleDeleteAttachment}
-                                className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold rounded-lg border border-red-100 transition-colors flex items-center gap-1"
+                                onClick={() => handleDeleteAttachment('complaint')}
+                                className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold rounded-lg border border-red-100 transition-colors flex items-center gap-1 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                                 Hapus
@@ -1204,26 +1233,26 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                           </div>
                         ) : (
                           <div className="space-y-2">
-                            <label className="block text-xs font-bold text-slate-600">Pilih File Lampiran (PDF, JPG, PNG - Maks 3MB)</label>
+                            <label className="block text-xs font-bold text-slate-600">Pilih File Lampiran (PDF, JPG, PNG, WEBP - Maks 5MB)</label>
                             <input
                               type="file"
-                              accept="application/pdf,image/jpeg,image/png"
-                              onChange={handleFileChange}
-                              className="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-dashed border-slate-200 rounded-xl p-3 bg-white"
+                              accept="application/pdf,image/jpeg,image/png,image/webp"
+                              onChange={e => handleFileUpload(e, 'complaint')}
+                              className="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-dashed border-slate-200 rounded-xl p-3 bg-white cursor-pointer"
                             />
                           </div>
                         )}
 
-                        {uploading && (
+                        {uploadingType === 'complaint' && (
                           <div className="space-y-1.5">
                             <div className="flex justify-between items-center text-[10px] font-bold text-slate-400">
-                              <span>Mengunggah file lampiran ke Vercel Blob...</span>
-                              <span>{uploadProgress || 0}%</span>
+                              <span>Mengunggah file lampiran keluhan...</span>
+                              <span>{uploadProgress['complaint'] || 0}%</span>
                             </div>
                             <div className="w-full bg-slate-150 h-2 rounded-full overflow-hidden">
                               <div
                                 className="bg-blue-600 h-full transition-all duration-300"
-                                style={{ width: `${uploadProgress || 0}%` }}
+                                style={{ width: `${uploadProgress['complaint'] || 0}%` }}
                               />
                             </div>
                           </div>
@@ -1790,15 +1819,246 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                     </div>
                   )}
 
+                  {/* 4. Dokumen Bukti Pembinaan Driver (Absen & Notulensi) */}
+                  {isComplaint && (
+                    <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                            <span className="w-5 h-5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-[10px]">4</span>
+                            Dokumen Bukti Pembinaan Driver
+                          </h4>
+                          <p className="text-[11px] text-slate-500 mt-0.5 font-medium">
+                            Unggah berkas daftar hadir dan notulensi sesi pembinaan/coaching pengemudi (Maks. 5MB per dokumen, format Foto/PDF).
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Dokumen 1: Absen */}
+                        <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3 shadow-2xs">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                                <FileText className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <h5 className="text-xs font-bold text-slate-800">Dokumen Absen Driver</h5>
+                                <span className="text-[10px] text-slate-400">Daftar kehadiran sesi bimbingan</span>
+                              </div>
+                            </div>
+                            {ticketData.attendance_doc_url ? (
+                              <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                ✓ Terunggah
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
+                                Belum ada
+                              </span>
+                            )}
+                          </div>
+
+                          {ticketData.attendance_doc_url ? (
+                            <div className="p-3 bg-slate-50 rounded-xl border border-slate-150 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 overflow-hidden">
+                                {!(ticketData.attendance_doc_url || '').toLowerCase().endsWith('.pdf') ? (
+                                  <a href={formatAttachmentUrl(ticketData.attendance_doc_url)} target="_blank" rel="noreferrer" className="shrink-0 group">
+                                    <img
+                                      src={formatAttachmentUrl(ticketData.attendance_doc_url)}
+                                      alt="Absen Preview"
+                                      className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                                    />
+                                  </a>
+                                ) : (
+                                  <div className="w-10 h-10 rounded-lg bg-red-50 border border-red-100 flex items-center justify-center text-red-500 shrink-0">
+                                    <FileText className="w-5 h-5" />
+                                  </div>
+                                )}
+                                <div className="overflow-hidden text-left">
+                                  <a
+                                    href={formatAttachmentUrl(ticketData.attendance_doc_url)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs text-blue-600 font-bold hover:underline truncate block"
+                                  >
+                                    {ticketData.attendance_doc_url.split('/').pop() || 'Lihat Berkas'}
+                                  </a>
+                                  <span className="text-[10px] text-slate-400">Format: {(ticketData.attendance_doc_url || '').toLowerCase().endsWith('.pdf') ? 'PDF' : 'Gambar'}</span>
+                                </div>
+                              </div>
+
+                              {!isStep2Disabled && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <label className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors cursor-pointer flex items-center gap-1">
+                                    <Upload className="w-3 h-3" />
+                                    Ganti
+                                    <input
+                                      type="file"
+                                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                                      onChange={e => handleFileUpload(e, 'attendance')}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteAttachment('attendance')}
+                                    className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors cursor-pointer"
+                                    title="Hapus Dokumen"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              {!isStep2Disabled ? (
+                                <input
+                                  type="file"
+                                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                                  onChange={e => handleFileUpload(e, 'attendance')}
+                                  className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-dashed border-slate-200 rounded-xl p-2.5 bg-slate-50/50 cursor-pointer"
+                                />
+                              ) : (
+                                <p className="text-xs text-slate-400 italic">Dokumen absen belum diunggah.</p>
+                              )}
+                            </div>
+                          )}
+
+                          {uploadingType === 'attendance' && (
+                            <div className="space-y-1">
+                              <div className="flex justify-between items-center text-[10px] font-bold text-indigo-600">
+                                <span>Mengunggah dokumen absen...</span>
+                                <span>{uploadProgress['attendance'] || 0}%</span>
+                              </div>
+                              <div className="w-full bg-slate-150 h-1.5 rounded-full overflow-hidden">
+                                <div
+                                  className="bg-indigo-600 h-full transition-all duration-300"
+                                  style={{ width: `${uploadProgress['attendance'] || 0}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Dokumen 2: Notulensi */}
+                        <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3 shadow-2xs">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center font-bold">
+                                <FileText className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <h5 className="text-xs font-bold text-slate-800">Dokumen Notulensi Driver</h5>
+                                <span className="text-[10px] text-slate-400">Catatan & kesepakatan sesi bimbingan</span>
+                              </div>
+                            </div>
+                            {ticketData.minutes_doc_url ? (
+                              <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                ✓ Terunggah
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
+                                Belum ada
+                              </span>
+                            )}
+                          </div>
+
+                          {ticketData.minutes_doc_url ? (
+                            <div className="p-3 bg-slate-50 rounded-xl border border-slate-150 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 overflow-hidden">
+                                {!(ticketData.minutes_doc_url || '').toLowerCase().endsWith('.pdf') ? (
+                                  <a href={formatAttachmentUrl(ticketData.minutes_doc_url)} target="_blank" rel="noreferrer" className="shrink-0 group">
+                                    <img
+                                      src={formatAttachmentUrl(ticketData.minutes_doc_url)}
+                                      alt="Notulensi Preview"
+                                      className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                                    />
+                                  </a>
+                                ) : (
+                                  <div className="w-10 h-10 rounded-lg bg-red-50 border border-red-100 flex items-center justify-center text-red-500 shrink-0">
+                                    <FileText className="w-5 h-5" />
+                                  </div>
+                                )}
+                                <div className="overflow-hidden text-left">
+                                  <a
+                                    href={formatAttachmentUrl(ticketData.minutes_doc_url)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs text-blue-600 font-bold hover:underline truncate block"
+                                  >
+                                    {ticketData.minutes_doc_url.split('/').pop() || 'Lihat Berkas'}
+                                  </a>
+                                  <span className="text-[10px] text-slate-400">Format: {(ticketData.minutes_doc_url || '').toLowerCase().endsWith('.pdf') ? 'PDF' : 'Gambar'}</span>
+                                </div>
+                              </div>
+
+                              {!isStep2Disabled && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <label className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors cursor-pointer flex items-center gap-1">
+                                    <Upload className="w-3 h-3" />
+                                    Ganti
+                                    <input
+                                      type="file"
+                                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                                      onChange={e => handleFileUpload(e, 'minutes')}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteAttachment('minutes')}
+                                    className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors cursor-pointer"
+                                    title="Hapus Dokumen"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              {!isStep2Disabled ? (
+                                <input
+                                  type="file"
+                                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                                  onChange={e => handleFileUpload(e, 'minutes')}
+                                  className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 border border-dashed border-slate-200 rounded-xl p-2.5 bg-slate-50/50 cursor-pointer"
+                                />
+                              ) : (
+                                <p className="text-xs text-slate-400 italic">Dokumen notulensi belum diunggah.</p>
+                              )}
+                            </div>
+                          )}
+
+                          {uploadingType === 'minutes' && (
+                            <div className="space-y-1">
+                              <div className="flex justify-between items-center text-[10px] font-bold text-teal-600">
+                                <span>Mengunggah dokumen notulensi...</span>
+                                <span>{uploadProgress['minutes'] || 0}%</span>
+                              </div>
+                              <div className="w-full bg-slate-150 h-1.5 rounded-full overflow-hidden">
+                                <div
+                                  className="bg-teal-600 h-full transition-all duration-300"
+                                  style={{ width: `${uploadProgress['minutes'] || 0}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Buttons */}
                   <div className="flex justify-between pt-4 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => setCurrentStep(1)}
-                      className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1"
+                      className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      Back to Step 1
+                      Kembali ke Step 1
                     </button>
 
                     <div className="flex gap-2">
@@ -1810,7 +2070,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                         className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        Save Draft
+                        Simpan Draft
                       </button>
 
                       <button
@@ -1822,10 +2082,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         {loading
-                          ? 'Processing...'
+                          ? 'Memproses...'
                           : ticketData.validation_result === 'INVALID'
-                          ? 'Complete & Close Ticket'
-                          : 'Complete Investigation'}
+                          ? 'Selesaikan & Tutup Tiket'
+                          : 'Selesaikan Investigasi & Lanjut'}
                       </button>
                     </div>
                   </div>
@@ -1833,24 +2093,27 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
               )
             )}
 
-            {/* STEP 3: CLOSING & REVIEW */}
+            {/* STEP 3: KESEPAKATAN CUSTOMER & PENUTUPAN OPERASIONAL */}
             {currentStep === 3 && (
               <div className="space-y-6">
                 <div className="border-b border-slate-100 pb-4">
-                  <h3 className="text-base font-bold text-slate-800">Step 3 — Closing & Review</h3>
-                  <p className="text-xs text-slate-400 mt-1">Lengkapi parameter penutupan, jadwal coaching, dan kirimkan untuk proses review akhir.</p>
+                  <h3 className="text-base font-bold text-slate-800">Step 3 — Kesepakatan Customer & Penutupan Operasional</h3>
+                  <p className="text-xs text-slate-400 mt-1">Lengkapi konfirmasi coaching kepada customer, catatan penutupan operasional, lalu ajukan tiket untuk diverifikasi oleh Reviewer.</p>
                 </div>
 
-                {/* 1. Coaching & Agreement (Only for Complaint) */}
+                {/* 1. Coaching & Agreement (Khusus Komplain) */}
                 {isComplaint && (
                   <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 space-y-4">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                       <span className="w-5 h-5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-[10px]">1</span>
-                      Coaching & Agreement Dates
+                      Kesepakatan Coaching & Komunikasi ke Customer
                     </h4>
+                    <p className="text-[11px] text-slate-500 font-medium">
+                      Informasikan penanganan dan tindakan pembinaan pengemudi kepada pihak customer, lalu catat tanggal kesepakatan dan eksekusi di bawah ini.
+                    </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-600 mb-1">Customer Coaching Agreement Date</label>
+                        <label className="block text-xs font-bold text-slate-600 mb-1">Tanggal Kesepakatan Coaching dgn Customer</label>
                         <input
                           type="date"
                           value={ticketData.agreement_date ? ticketData.agreement_date.slice(0, 10) : ''}
@@ -1858,9 +2121,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                           onChange={e => setTicketData({ ...ticketData, agreement_date: e.target.value })}
                           className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 transition-colors font-semibold text-slate-700"
                         />
+                        <span className="text-[10px] text-slate-400 mt-1 block">Tanggal konfirmasi kesepakatan penanganan bersama customer.</span>
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-slate-600 mb-1">Coaching Execution Date</label>
+                        <label className="block text-xs font-bold text-slate-600 mb-1">Tanggal Pelaksanaan Coaching Driver</label>
                         <input
                           type="date"
                           value={ticketData.execution_date ? ticketData.execution_date.slice(0, 10) : ''}
@@ -1868,24 +2132,25 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                           onChange={e => setTicketData({ ...ticketData, execution_date: e.target.value })}
                           className="w-full px-3 py-2 bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 transition-colors font-semibold text-slate-700"
                         />
+                        <span className="text-[10px] text-slate-400 mt-1 block">Tanggal saat pembinaan pengemudi dilaksanakan secara nyata.</span>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* 2. Closing Notes */}
+                {/* 2. Catatan Penutupan & Resolusi Operasional */}
                 <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 space-y-4">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-[10px]">{isComplaint ? '2' : '1'}</span>
-                    Closing & Resolution Notes
+                    Catatan Penutupan Kasus (Closing & Resolution Notes)
                   </h4>
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">Closing Notes *</label>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Catatan Penutupan Kasus *</label>
                       <textarea
                         rows={4}
                         required
-                        placeholder="Masukkan detail penutupan kasus dan tindakan korektif akhir yang telah diimplementasi..."
+                        placeholder="Masukkan detail ringkasan penutupan kasus, komitmen operasional, dan hasil akhir penanganan yang disepakati..."
                         value={ticketData.closing_notes || ''}
                         disabled={isStep3Disabled}
                         onChange={e => setTicketData({ ...ticketData, closing_notes: e.target.value })}
@@ -1894,10 +2159,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                     </div>
                     {isComplaint && (
                       <div>
-                        <label className="block text-xs font-bold text-slate-600 mb-1">Internal Notes (Opsional)</label>
+                        <label className="block text-xs font-bold text-slate-600 mb-1">Catatan Internal Khusus Operasional (Opsional)</label>
                         <textarea
                           rows={2}
-                          placeholder="Catatan tambahan internal yang tidak ditampilkan kepada publik..."
+                          placeholder="Catatan internal tim operasional yang tidak ditampilkan kepada pihak eksternal/customer..."
                           value={ticketData.internal_notes || ''}
                           disabled={isStep3Disabled}
                           onChange={e => setTicketData({ ...ticketData, internal_notes: e.target.value })}
@@ -1908,31 +2173,32 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                   </div>
                 </div>
 
-                {/* 3. Review Status */}
-                <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-[10px]">{isComplaint ? '3' : '2'}</span>
-                    Review Akhir (Read-only)
-                  </h4>
-                  <div className="p-3 bg-white border border-slate-150 rounded-xl text-xs space-y-2">
-                    <p className="flex justify-between font-bold text-slate-500">
-                      <span>Review Date:</span>
-                      <span className="text-slate-800 font-mono">{ticketData.review_date ? formatDate(ticketData.review_date, true) : '-'}</span>
-                    </p>
-                    <p className="flex justify-between font-bold text-slate-500">
-                      <span>Reviewer:</span>
-                      <span className="text-slate-800">{ticketData.reviewer || '-'}</span>
-                    </p>
-                    <div className="border-t border-slate-100 pt-2 mt-2">
-                      <span className="block font-bold text-slate-400 mb-1">Review Notes:</span>
-                      <p className="text-slate-700 font-semibold italic">
-                        {ticketData.review_notes || 'Menunggu review dari Koordinator Area / Function Head'}
-                      </p>
-                    </div>
+                {/* 3. Informasi Alur Pengajuan Tiket ke Reviewer */}
+                <div className="bg-gradient-to-br from-blue-50/70 to-indigo-50/70 p-4.5 rounded-2xl border border-blue-150 space-y-2.5">
+                  <div className="flex items-center gap-2 text-blue-900 font-bold text-xs uppercase tracking-wide">
+                    <Shield className="w-4 h-4 text-blue-600" />
+                    Informasi Alur Pengajuan Tiket
                   </div>
+                  <p className="text-xs text-blue-950 leading-relaxed">
+                    Setelah Anda menekan tombol <strong className="font-bold text-blue-700">"Ajukan ke Reviewer"</strong> di bawah, tiket ini akan berpindah status ke <span className="bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded text-[11px]">REVIEW</span>.
+                  </p>
+                  <p className="text-[11px] text-blue-800 leading-relaxed">
+                    Koordinator Area atau Function Head akan memeriksa 3 berkas bukti (Lampiran Keluhan, Absen Pembinaan, Notulensi) dan menyetujui penutupan tiket atau mengembalikannya jika butuh perbaikan.
+                  </p>
+                  {ticketData.reviewer && ticketData.review_date && (
+                    <div className="mt-2 pt-2 border-t border-blue-200/60 flex flex-wrap gap-4 text-[11px] text-blue-900">
+                      <span>Reviewer Terakhir: <strong>{ticketData.reviewer}</strong></span>
+                      <span>Tanggal Review: <strong>{formatDate(ticketData.review_date, true)}</strong></span>
+                      {ticketData.review_notes && (
+                        <div className="w-full bg-white/80 p-2 rounded-lg border border-blue-200/50 text-slate-700 italic">
+                          Catatan: "{ticketData.review_notes}"
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                {/* 4. Customer Feedback Section (Visible only if status DONE) */}
+                {/* 4. Customer Feedback Section (Visible only if status DONE / CLOSED) */}
                 {['DONE', 'CLOSED'].includes((ticketData.status || '').toUpperCase()) && (
                   <div className="bg-blue-50/50 p-4 rounded-2xl border border-blue-100 space-y-4">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-blue-700 flex items-center gap-2">
@@ -1961,26 +2227,26 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                 )}
 
                 {/* Step 3 Action Buttons */}
-                <div className="flex justify-between pt-4 border-t border-slate-100">
+                <div className="flex justify-between items-center pt-4 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => setCurrentStep(2)}
-                    className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1"
+                    className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    Back to Step 2
+                    Kembali ke Step 2
                   </button>
 
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleSaveStep(3, true)}
                       disabled={loading || isStep3Disabled || isDemoMode}
                       title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
-                      className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" />
-                      Save Draft
+                      Simpan Draft
                     </button>
 
                     <button
@@ -1988,10 +2254,10 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
                       onClick={() => handleSaveStep(3, false)}
                       disabled={loading || isStep3Disabled || isDemoMode}
                       title={isDemoMode ? "Mode Demo — tidak dapat menyimpan data sungguhan." : undefined}
-                      className="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-100"
+                      className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-md shadow-blue-200"
                     >
-                      <CheckCircle2 className="w-4 h-4" />
-                      {loading ? 'Processing...' : 'Complete VOC'}
+                      <Send className="w-4 h-4" />
+                      {loading ? 'Memproses...' : 'Ajukan ke Reviewer'}
                     </button>
                   </div>
                 </div>
@@ -2129,7 +2395,7 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
 
               {/* Step 3 preview */}
               <div className="flex justify-between items-center">
-                <span className="text-slate-400 font-medium">Tindakan Perbaikan (Step 3)</span>
+                <span className="text-slate-400 font-medium">Tindakan Korektif (Step 2)</span>
                 <span className={(ticketData.corrective_action || ticketData.solution) ? "font-semibold text-emerald-700 truncate max-w-[130px]" : "text-slate-400 italic font-normal text-[11px]"}>
                   {ticketData.corrective_action || ticketData.solution || 'Belum diisi'}
                 </span>
