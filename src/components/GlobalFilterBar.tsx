@@ -122,11 +122,14 @@ export default function GlobalFilterBar({
   // Count active extra filters to show count badge on "More Filters"
   const activeExtraCount = useMemo(() => {
     let count = 0;
+    if (filters.branch && filters.branch !== 'ALL') count++;
+    if (filters.customer && filters.customer !== 'ALL') count++;
+    if (filters.priority && filters.priority !== 'ALL') count++;
     if (filters.dateRange.start) count++;
     if (filters.dateRange.end) count++;
-    if (filters.driver !== 'ALL') count++;
-    if (filters.smartValue !== 'ALL') count++;
-    if (filters.assignedUser !== 'ALL') count++;
+    if (filters.driver && filters.driver !== 'ALL') count++;
+    if (filters.smartValue && filters.smartValue !== 'ALL') count++;
+    if (filters.assignedUser && filters.assignedUser !== 'ALL') count++;
     return count;
   }, [filters]);
 
@@ -134,7 +137,7 @@ export default function GlobalFilterBar({
     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-xs font-sans text-xs">
       <div className="flex flex-wrap items-center gap-2 flex-1">
         {/* Compact Instant Search */}
-        <div className="relative w-full sm:w-[260px] md:w-[280px]">
+        <div className="relative w-full sm:w-[240px] md:w-[260px]">
           <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-400">
             <Search className="w-3.5 h-3.5 text-slate-400/80" />
           </div>
@@ -156,13 +159,25 @@ export default function GlobalFilterBar({
           )}
         </div>
 
-        {/* Primary Select Filters */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* Primary Select Filters (Quick Filters) */}
+        <div className="flex items-center gap-1.5">
+          {/* Status */}
+          <select
+            value={filters.status}
+            onChange={e => updateFilter('status', e.target.value)}
+            className="px-2.5 py-1.5 bg-slate-50/60 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[115px]"
+          >
+            <option value="ALL">Semua Status</option>
+            {dropdownOptions.statuses.map(s => (
+              <option key={s} value={s}>{translateStatus(s)}</option>
+            ))}
+          </select>
+
           {/* Jenis VOC */}
           <select
             value={filters.vocType || 'ALL'}
             onChange={e => updateFilter('vocType', e.target.value)}
-            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[100px]"
+            className="px-2.5 py-1.5 bg-slate-50/60 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[105px]"
           >
             <option value="ALL">Semua Jenis</option>
             <option value="Komplain">Komplain</option>
@@ -172,177 +187,204 @@ export default function GlobalFilterBar({
             <option value="KRITIK_SARAN">Kritik & Saran</option>
           </select>
 
-          {/* Branch */}
-          <select
-            value={filters.branch}
-            onChange={e => updateFilter('branch', e.target.value)}
-            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[100px] max-w-[140px]"
-          >
-            <option value="ALL">Semua Cabang</option>
-            {dropdownOptions.branches.map(b => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
+          {/* More Filters Popover Toggle */}
+          <div className="relative inline-block" ref={popoverRef}>
+            <button
+              onClick={() => setShowMore(!showMore)}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                showMore || activeExtraCount > 0
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 shadow-2xs'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>More Filters</span>
+              {activeExtraCount > 0 && (
+                <span className="bg-emerald-600 text-white rounded-full w-4 h-4 text-[9px] flex items-center justify-center font-bold">
+                  {activeExtraCount}
+                </span>
+              )}
+              <ChevronDown className={`w-3 h-3 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+            </button>
 
-          {/* Customer */}
-          <select
-            value={filters.customer}
-            onChange={e => updateFilter('customer', e.target.value)}
-            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[110px] max-w-[160px] truncate"
-          >
-            <option value="ALL">Semua Pelanggan</option>
-            {dropdownOptions.customers.map(c => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+            {/* Popover overlay */}
+            {showMore && (
+              <div className="absolute left-0 mt-2 w-[320px] sm:w-[480px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl z-40 p-4 space-y-3.5 animate-in fade-in duration-100 font-sans max-h-[85vh] overflow-y-auto">
+                <div className="flex justify-between items-center pb-2.5 border-b border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-800 text-sm">More Filters</span>
+                    {activeExtraCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                        {activeExtraCount} Aktif
+                      </span>
+                    )}
+                  </div>
+                  {activeExtraCount > 0 && (
+                    <button
+                      onClick={() => {
+                        setFilters(prev => ({
+                          ...prev,
+                          branch: 'ALL',
+                          customer: 'ALL',
+                          priority: 'ALL',
+                          dateRange: { start: '', end: '' },
+                          driver: 'ALL',
+                          smartValue: 'ALL',
+                          assignedUser: 'ALL'
+                        }));
+                      }}
+                      className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer"
+                    >
+                      Reset Filter Tambahan
+                    </button>
+                  )}
+                </div>
 
-          {/* Priority */}
-          <select
-            value={filters.priority}
-            onChange={e => updateFilter('priority', e.target.value)}
-            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
-          >
-            <option value="ALL">Semua Prioritas</option>
-            <option value="HIGH">High (Prioritas Tinggi)</option>
-            <option value="LOW">Low (Prioritas Normal)</option>
-          </select>
+                {/* Grid Form Fields */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Cabang */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-slate-400" /> Cabang (Branch)
+                    </label>
+                    <select
+                      value={filters.branch}
+                      onChange={e => updateFilter('branch', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      <option value="ALL">Semua Cabang</option>
+                      {dropdownOptions.branches.map(b => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
 
-          {/* Status */}
-          <select
-            value={filters.status}
-            onChange={e => updateFilter('status', e.target.value)}
-            className="px-2 py-1.5 bg-slate-50/40 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
-          >
-            <option value="ALL">Semua Status</option>
-            {dropdownOptions.statuses.map(s => (
-              <option key={s} value={s}>{translateStatus(s)}</option>
-            ))}
-          </select>
-        </div>
+                  {/* Pelanggan */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <Briefcase className="w-3 h-3 text-slate-400" /> Pelanggan (Customer)
+                    </label>
+                    <select
+                      value={filters.customer}
+                      onChange={e => updateFilter('customer', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer truncate"
+                    >
+                      <option value="ALL">Semua Pelanggan</option>
+                      {dropdownOptions.customers.map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
 
-        {/* More Filters Toggle */}
-        <div className="relative inline-block" ref={popoverRef}>
-          <button
-            onClick={() => setShowMore(!showMore)}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
-              showMore || activeExtraCount > 0
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>More Filters</span>
-            {activeExtraCount > 0 && (
-              <span className="bg-emerald-600 text-white rounded-full w-4 h-4 text-[9px] flex items-center justify-center font-bold">
-                {activeExtraCount}
-              </span>
-            )}
-            <ChevronDown className={`w-3 h-3 transition-transform ${showMore ? 'rotate-180' : ''}`} />
-          </button>
+                  {/* Prioritas */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      ⚡ Tingkat Prioritas
+                    </label>
+                    <select
+                      value={filters.priority}
+                      onChange={e => updateFilter('priority', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      <option value="ALL">Semua Prioritas</option>
+                      <option value="HIGH">High (Prioritas Tinggi)</option>
+                      <option value="LOW">Low (Prioritas Normal)</option>
+                    </select>
+                  </div>
 
-          {/* Popover overlay */}
-          {showMore && (
-            <div className="absolute left-0 mt-1.5 w-72 bg-white rounded-xl border border-slate-200 shadow-lg z-30 p-4 space-y-3.5 animate-in fade-in duration-100">
-              <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                <span className="font-bold text-slate-800">Secondary Filters</span>
-                {activeExtraCount > 0 && (
+                  {/* SMART Value */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      ⭐ SMART Value
+                    </label>
+                    <select
+                      value={filters.smartValue}
+                      onChange={e => updateFilter('smartValue', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      <option value="ALL">Semua SMART Value</option>
+                      <option value="Sehat">Sehat</option>
+                      <option value="Melayani">Melayani</option>
+                      <option value="Ahli">Ahli</option>
+                      <option value="Rapi">Rapi</option>
+                      <option value="Terpercaya">Terpercaya</option>
+                    </select>
+                  </div>
+
+                  {/* Driver */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <UserIcon className="w-3 h-3 text-slate-400" /> Driver Pengemudi
+                    </label>
+                    <select
+                      value={filters.driver}
+                      onChange={e => updateFilter('driver', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      <option value="ALL">Semua Driver</option>
+                      {dropdownOptions.drivers.map(d => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Assigned PIC */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <UserIcon className="w-3 h-3 text-slate-400" /> Assigned PIC / OL
+                    </label>
+                    <select
+                      value={filters.assignedUser}
+                      onChange={e => updateFilter('assignedUser', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      <option value="ALL">Semua PIC</option>
+                      {dropdownOptions.users.map(u => (
+                        <option key={u} value={u}>{u}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Date Range Start */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <Calendar className="w-3 h-3" /> Tanggal Mulai
+                    </label>
+                    <input
+                      type="date"
+                      value={filters.dateRange.start}
+                      onChange={e => updateDateRange('start', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 text-slate-700"
+                    />
+                  </div>
+
+                  {/* Date Range End */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <Calendar className="w-3 h-3" /> Tanggal Akhir
+                    </label>
+                    <input
+                      type="date"
+                      value={filters.dateRange.end}
+                      onChange={e => updateDateRange('end', e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 text-slate-700"
+                    />
+                  </div>
+                </div>
+
+                {/* Close Button Footer */}
+                <div className="pt-2 border-t border-slate-100 flex justify-end">
                   <button
-                    onClick={() => {
-                      setFilters(prev => ({
-                        ...prev,
-                        dateRange: { start: '', end: '' },
-                        driver: 'ALL',
-                        smartValue: 'ALL',
-                        assignedUser: 'ALL'
-                      }));
-                    }}
-                    className="text-[10px] text-emerald-600 font-bold hover:underline"
+                    type="button"
+                    onClick={() => setShowMore(false)}
+                    className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold cursor-pointer transition-colors"
                   >
-                    Clear Subsection
+                    Terapkan & Tutup
                   </button>
-                )}
+                </div>
               </div>
-
-              {/* Date Range Start */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  <Calendar className="w-3 h-3" /> Start Date
-                </label>
-                <input
-                  type="date"
-                  value={filters.dateRange.start}
-                  onChange={e => updateDateRange('start', e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 text-slate-700"
-                />
-              </div>
-
-              {/* Date Range End */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  <Calendar className="w-3 h-3" /> End Date
-                </label>
-                <input
-                  type="date"
-                  value={filters.dateRange.end}
-                  onChange={e => updateDateRange('end', e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 text-slate-700"
-                />
-              </div>
-
-              {/* Driver */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  👤 Driver
-                </label>
-                <select
-                  value={filters.driver}
-                  onChange={e => updateFilter('driver', e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 cursor-pointer"
-                >
-                  <option value="ALL">All Drivers</option>
-                  {dropdownOptions.drivers.map(d => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* SMART Value */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  ⭐ SMART Value
-                </label>
-                <select
-                  value={filters.smartValue}
-                  onChange={e => updateFilter('smartValue', e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 cursor-pointer"
-                >
-                  <option value="ALL">All SMART</option>
-                  <option value="Sehat">Sehat</option>
-                  <option value="Melayani">Melayani</option>
-                  <option value="Ahli">Ahli</option>
-                  <option value="Rapi">Rapi</option>
-                  <option value="Terpercaya">Terpercaya</option>
-                </select>
-              </div>
-
-              {/* Assigned PIC */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  <UserIcon className="w-3 h-3 text-slate-400" /> Assigned PIC
-                </label>
-                <select
-                  value={filters.assignedUser}
-                  onChange={e => updateFilter('assignedUser', e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 cursor-pointer"
-                >
-                  <option value="ALL">All PICs</option>
-                  {dropdownOptions.users.map(u => (
-                    <option key={u} value={u}>{u}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
