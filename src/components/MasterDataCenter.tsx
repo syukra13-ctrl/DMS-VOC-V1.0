@@ -569,80 +569,96 @@ export default function MasterDataCenter({ user, onShowToast }: MasterDataCenter
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header Card */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <Database className="w-5 h-5 text-blue-600" />
-            Master Data Center
-          </h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Kelola dan mutakhirkan seluruh referensi data master operasional Voice of Customer PT Duta Mitra Solusindo secara terpusat dan terintegrasi.
-          </p>
+    <div className="space-y-3 font-sans no-print">
+      {/* Unified Operational Toolbar: Selector, Actions & Search */}
+      <div className="flex flex-col gap-2.5 bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200/80 shadow-xs font-sans text-xs">
+        {/* Row 1: Selector Master di Kiri & Action Buttons di Kanan */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          {/* Sisi Kiri: Dropdown Selector Table */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0">Pilih Master:</span>
+            <select
+              value={selectedTableKey}
+              onChange={(e) => setSelectedTableKey(e.target.value)}
+              className="px-3 py-1.5 bg-slate-50/70 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-500 transition-colors w-full sm:w-64 cursor-pointer shadow-2xs"
+            >
+              {Object.keys(tablesConfig).map(key => (
+                <option key={key} value={key}>
+                  {tablesConfig[key].label}
+                </option>
+              ))}
+            </select>
+            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-mono font-medium border border-slate-200/80 hidden md:inline-flex">
+              {tableData.length} Data
+            </span>
+          </div>
+
+          {/* Sisi Kanan: Action Buttons */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Segmented Utility Buttons: Import, Export */}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden divide-x divide-slate-200">
+              <button
+                type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                title="Import Excel / CSV"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                <span className="hidden sm:inline">Import</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                title="Export Excel / CSV"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500" />
+                <span className="hidden sm:inline">Export</span>
+              </button>
+            </div>
+
+            {/* Primary Action Button */}
+            <button
+              type="button"
+              onClick={handleAddClick}
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs shadow-emerald-600/20 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Baru</span>
+            </button>
+          </div>
         </div>
 
-        {/* Dropdown Selector */}
-        <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0">Pilih Master:</span>
-          <select
-            value={selectedTableKey}
-            onChange={(e) => setSelectedTableKey(e.target.value)}
-            className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-hidden focus:border-blue-600 transition-colors w-full md:w-64 cursor-pointer"
-          >
-            {Object.keys(tablesConfig).map(key => (
-              <option key={key} value={key}>
-                {tablesConfig[key].label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Toolbar Search & Actions */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col lg:flex-row justify-between items-center gap-4">
-        <div className="relative w-full lg:w-80">
-          <Search className="absolute left-3.5 top-2.5 w-4 h-4 text-slate-400" />
+        {/* Row 2: Search Bar di Bawah */}
+        <div className="relative w-full">
+          <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-400">
+            <Search className="w-3.5 h-3.5 text-slate-400/80" />
+          </div>
           <input
             type="text"
             placeholder={`Cari dalam ${activeTableDef.label}...`}
             value={searchInput}
             onChange={e => setSearchInput(e.target.value)}
-            className="pl-9.5 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs w-full focus:outline-hidden focus:border-blue-600 transition-colors"
+            className="w-full pl-9 pr-8 py-1.5 bg-slate-50/70 hover:bg-slate-50 focus:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all text-slate-800 placeholder:text-slate-400 shadow-2xs"
           />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
-          <button
-            onClick={() => setIsImportOpen(true)}
-            className="px-3.5 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors w-full sm:w-auto justify-center"
-            title="Import Excel / CSV"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Import Excel
-          </button>
-          <button
-            onClick={handleExportExcel}
-            className="px-3.5 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors w-full sm:w-auto justify-center"
-            title="Export Excel / CSV"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export Excel
-          </button>
-          <button
-            onClick={handleAddClick}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm shadow-blue-100 w-full sm:w-auto justify-center animate-pulse"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Baru
-          </button>
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput('')}
+              className="absolute inset-y-0 right-2.5 flex items-center text-[10px] font-semibold text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              Clear
+            </button>
+          )}
         </div>
       </div>
 
       {/* Data Table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden p-4">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         {loading ? (
-          <SkeletonLoader type="master" />
+          <div className="p-4">
+            <SkeletonLoader type="master" />
+          </div>
         ) : paginatedRows.length === 0 ? (
           <div className="py-24 text-center text-slate-400">
             <ShieldAlert className="w-8 h-8 mx-auto text-amber-500 mb-2 animate-bounce" />
@@ -654,9 +670,9 @@ export default function MasterDataCenter({ user, onShowToast }: MasterDataCenter
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 font-bold tracking-wider uppercase text-[10px]">
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold tracking-wider uppercase text-[11px] select-none">
                     {/* Primary Key Header */}
-                    <th className="px-5 py-4 w-40">Identitas ID</th>
+                    <th className="px-4 py-3 w-40">Identitas ID</th>
                     {/* Dynamic Fields headers */}
                     {activeTableDef.fields.map(f => (
                       <th key={f.key} className="px-4 py-4">{f.label}</th>

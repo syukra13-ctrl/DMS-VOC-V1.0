@@ -625,143 +625,156 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
   const filteredData = getFilteredData();
 
   return (
-    <div className="space-y-6 font-sans no-print">
-      {/* Top Header Card */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Shield className="w-6 h-6 text-blue-600" />
-            <h1 className="text-xl font-bold text-slate-800">Sistem Keamanan & Operator</h1>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Manajemen kredensial operator, pengawasan matriks RBAC (Role-Based Access Control), dan jejak audit log.
-          </p>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="flex bg-slate-100 p-1 rounded-xl gap-1 self-start md:self-center">
-          <button
-            onClick={() => setActiveTab('users')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'users' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            Operator System ({usersList.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('sys_logs')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'sys_logs' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <Terminal className="w-3.5 h-3.5" />
-            Audit Log Sistem
-          </button>
-          <button
-            onClick={() => setActiveTab('login_logs')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'login_logs' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            Riwayat Log Masuk
-          </button>
-          {hasPermission(user, 'restore_backup') && (
+    <div className="space-y-3 font-sans no-print">
+      {/* Unified Security & Operator Toolbar */}
+      <div className="flex flex-col gap-2.5 bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200/80 shadow-xs font-sans text-xs">
+        {/* Row 1: Tab Switcher di Kiri & Action Buttons di Kanan (Sejajar Sempurna 1 Baris) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          {/* Sisi Kiri: Tab Switcher */}
+          <div className="flex bg-slate-100 p-1 rounded-xl gap-1 flex-wrap sm:flex-nowrap">
             <button
-              onClick={() => setActiveTab('database')}
+              type="button"
+              onClick={() => setActiveTab('users')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'database' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                activeTab === 'users' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              <Database className="w-3.5 h-3.5" />
-              Backup & Restore DB
+              <Users className="w-3.5 h-3.5" />
+              <span>Operator System</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10px] font-mono">
+                {usersList.length}
+              </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('sys_logs')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'sys_logs' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <Terminal className="w-3.5 h-3.5" />
+              <span>Audit Log Sistem</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('login_logs')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'login_logs' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Riwayat Log Masuk</span>
+            </button>
+            {hasPermission(user, 'restore_backup') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('database')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'database' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>Backup & Restore DB</span>
+              </button>
+            )}
+          </div>
+
+          {/* Sisi Kanan: Action Buttons (Saat tab Operator aktif) */}
+          {activeTab === 'users' && canManageRBAC && (
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Segmented Utility Buttons: Template, Import, Export */}
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden divide-x divide-slate-200">
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                  title="Download template Excel untuk Import User"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Template</span>
+                </button>
+
+                <label className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold">
+                  <Upload className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Import</span>
+                  <input
+                    type="file"
+                    accept=".xlsx, .xls"
+                    onChange={handleFileImport}
+                    className="hidden"
+                    value=""
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleExportUsers}
+                  className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                  title="Export data Master User ke file Excel"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Export</span>
+                </button>
+              </div>
+
+              {/* Primary Action Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingUsername(null);
+                  const defaultPerms = getDefaultPermissionsForRole('Operation Lead');
+                  setUserFormData({
+                    employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
+                    username: '',
+                    full_name: '',
+                    password: '',
+                    role: 'Operation Lead',
+                    branch: 'Jakarta',
+                    area: 'Central',
+                    department: 'Customer Care',
+                    status: 'ACTIVE',
+                    permissions: defaultPerms
+                  });
+                  setIsUserModalOpen(true);
+                }}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs shadow-emerald-600/20 shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Operator</span>
+              </button>
+            </div>
           )}
         </div>
-      </div>
 
-      {/* Toolbar filter */}
-      {activeTab !== 'database' && (
-        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder={activeTab === 'users' ? 'Cari operator...' : 'Cari catatan log...'}
-            value={searchVal}
-            onChange={e => setSearchVal(e.target.value)}
-            className="pl-9 pr-4 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs w-full focus:outline-hidden focus:border-blue-500 transition-colors"
-          />
-        </div>
-
-        {activeTab === 'users' && canManageRBAC && (
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-            {/* Export Excel */}
-            <button
-              onClick={handleExportUsers}
-              title="Export data Master User ke file Excel"
-              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              <span>Export Excel</span>
-            </button>
-
-            {/* Import Excel */}
-            <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs">
-              <Upload className="w-4 h-4 text-slate-600" />
-              <span>Import Excel</span>
-              <input
-                type="file"
-                accept=".xlsx, .xls"
-                onChange={handleFileImport}
-                className="hidden"
-                value=""
-              />
-            </label>
-
-            {/* Download Template */}
-            <button
-              onClick={handleDownloadTemplate}
-              title="Download template Excel untuk Import User"
-              className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-            >
-              <Download className="w-4 h-4 text-amber-600" />
-              <span>Template Import</span>
-            </button>
-
-            {/* Tambah Operator Baru */}
-            <button
-              onClick={() => {
-                setEditingUsername(null);
-                const defaultPerms = getDefaultPermissionsForRole('Operation Lead');
-                setUserFormData({
-                  employee_id: `EMP-${String(usersList.length + 1).padStart(3, '0')}`,
-                  username: '',
-                  full_name: '',
-                  password: '',
-                  role: 'Operation Lead',
-                  branch: 'Jakarta',
-                  area: 'Central',
-                  department: 'Customer Care',
-                  status: 'ACTIVE',
-                  permissions: defaultPerms
-                });
-                setIsUserModalOpen(true);
-              }}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs justify-center cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Operator Baru</span>
-            </button>
+        {/* Row 2: Search Bar di Bawah */}
+        {activeTab !== 'database' && (
+          <div className="relative w-full">
+            <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-400">
+              <Search className="w-3.5 h-3.5 text-slate-400/80" />
+            </div>
+            <input
+              type="text"
+              placeholder={activeTab === 'users' ? 'Cari berdasarkan nama, username, NIK, atau role operator...' : 'Cari catatan riwayat audit / login log...'}
+              value={searchVal}
+              onChange={e => setSearchVal(e.target.value)}
+              className="w-full pl-9 pr-8 py-1.5 bg-slate-50/70 hover:bg-slate-50 focus:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all text-slate-800 placeholder:text-slate-400 shadow-2xs"
+            />
+            {searchVal && (
+              <button
+                type="button"
+                onClick={() => setSearchVal('')}
+                className="absolute inset-y-0 right-2.5 flex items-center text-[10px] font-semibold text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                Clear
+              </button>
+            )}
           </div>
         )}
       </div>
-      )}
 
       {/* Main Grid Content Table */}
       {activeTab !== 'database' && (
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-6">
             <SkeletonLoader type="table" />
@@ -777,13 +790,13 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
             {activeTab === 'users' && (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold tracking-wider uppercase text-[10px]">
-                    <th className="px-5 py-4">ID Karyawan</th>
-                    <th className="px-4 py-4">Nama Pengguna & Lengkap</th>
-                    <th className="px-4 py-4">Cakupan Organisasi</th>
-                    <th className="px-4 py-4 text-center">Peran Sistem</th>
-                    <th className="px-4 py-4 text-center">Status</th>
-                    <th className="px-5 py-4 text-center">Tindakan</th>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold tracking-wider uppercase text-[11px] select-none">
+                    <th className="px-5 py-3">ID Karyawan</th>
+                    <th className="px-4 py-3">Nama Pengguna & Lengkap</th>
+                    <th className="px-4 py-3">Cakupan Organisasi</th>
+                    <th className="px-4 py-3 text-center">Peran Sistem</th>
+                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-5 py-3 text-center">Tindakan</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-600">
@@ -848,12 +861,12 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
             {activeTab === 'sys_logs' && (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold tracking-wider uppercase text-[10px]">
-                    <th className="px-5 py-4">Waktu</th>
-                    <th className="px-4 py-4">Operator</th>
-                    <th className="px-4 py-4 text-center">Operasi</th>
-                    <th className="px-4 py-4">Modul</th>
-                    <th className="px-5 py-4">Detail Catatan Aktivitas</th>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold tracking-wider uppercase text-[11px] select-none">
+                    <th className="px-5 py-3">Waktu</th>
+                    <th className="px-4 py-3">Operator</th>
+                    <th className="px-4 py-3 text-center">Operasi</th>
+                    <th className="px-4 py-3">Modul</th>
+                    <th className="px-5 py-3">Detail Catatan Aktivitas</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-600">
@@ -880,12 +893,12 @@ export default function AdminPanel({ user, onShowToast }: AdminPanelProps) {
             {activeTab === 'login_logs' && (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold tracking-wider uppercase text-[10px]">
-                    <th className="px-5 py-4">Waktu Kejadian</th>
-                    <th className="px-4 py-4">Nama Pengguna</th>
-                    <th className="px-4 py-4 text-center">Hasil Otentikasi</th>
-                    <th className="px-4 py-4 font-mono">Alamat IP Client</th>
-                    <th className="px-5 py-4">Perangkat & User Agent</th>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold tracking-wider uppercase text-[11px] select-none">
+                    <th className="px-5 py-3">Waktu Kejadian</th>
+                    <th className="px-4 py-3">Nama Pengguna</th>
+                    <th className="px-4 py-3 text-center">Hasil Otentikasi</th>
+                    <th className="px-4 py-3 font-mono">Alamat IP Client</th>
+                    <th className="px-5 py-3">Perangkat & User Agent</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-600">
