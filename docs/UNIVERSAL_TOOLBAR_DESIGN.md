@@ -67,6 +67,15 @@ Dokumen ini mendefinisikan standar arsitektur UI/UX universal untuk **Toolbar Op
 * **Baris 1 Kanan:** (Saat Tab Operator aktif): Segmented `[ Template | Import | Export ]` + Primary `[+ Tambah Operator]`
 * **Baris 2:** Search input: `Cari berdasarkan nama, username, NIK, atau catatan log...` (otomatis disembunyikan jika membuka tab Database).
 
+### D. Modul Laporan Eksekutif (`Reporting.tsx`)
+* **Baris 1 Kiri:** Segmented Report Tab Pills `[ 📈 Rekap Bulanan | 🏢 Kinerja Cabang | ⭐ Pilar SMART | ⏱️ Audit SLA | 👥 Customer & CSAT ]` + Scope Filter Toggle Pill `[ 🎯 Filter: Sinkron Aktif / Semua Data ]`
+* **Baris 1 Kanan:** Segmented Utility Buttons `[ 🖨️ Cetak / PDF | 📥 Ekspor Excel ]`
+* **Struktur Kanvas Laporan (`#print-report`):**
+  1. *Header Dokumen Resmi:* Badge Perusahaan `PT DUTA MITRA SOLUSINDO`, Kode Dokumen, Judul Laporan, dan Timestamp WIB.
+  2. *Executive KPI Summary Strip:* 4 kartu ringkasan eksekutif dinamis (Total Kasus, % Tingkat Resolusi, Kasus Aktif, Pelanggaran SLA).
+  3. *Tabel Data Terstruktur:* Dilengkapi baris *Total Akumulasi* di bagian bawah (`tfoot`).
+  4. *Audit Approval Sign-Off:* Format 3 kolom tanda tangan resmi (Dibuat Oleh, Diverifikasi Oleh, Disetujui Oleh) untuk kebutuhan cetak audit/PDF.
+
 ---
 
 ## 4. Token Desain & Styling Tailwind CSS
