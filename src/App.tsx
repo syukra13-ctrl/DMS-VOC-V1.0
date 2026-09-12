@@ -910,9 +910,16 @@ export default function App() {
 
             <span className="text-xs font-semibold text-slate-400 hidden sm:inline">{t.app.carePortal}</span>
             <span className="text-slate-300 hidden sm:inline">/</span>
-            <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider bg-slate-100 px-2 py-0.5 rounded-md">
-              {currentRoute === 'dashboard' ? t.menus.dashboard : sidebarNavItems.find(item => item.id === currentRoute)?.label || currentRoute.toUpperCase()}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider bg-slate-100 px-2 py-0.5 rounded-md">
+                {currentRoute === 'dashboard' ? t.menus.dashboard : sidebarNavItems.find(item => item.id === currentRoute)?.label || currentRoute.toUpperCase()}
+              </span>
+              {currentRoute === 'registry' && (
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-mono font-medium border border-slate-200/80 hidden sm:inline-flex items-center">
+                  {tickets.length} Tiket
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
@@ -971,8 +978,8 @@ export default function App() {
         </header>
 
         {/* Content canvas viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 overflow-y-auto">
-          <div className="w-full max-w-[1600px] mx-auto space-y-5">
+        <main className="flex-1 p-3.5 sm:p-5 lg:p-6 overflow-y-auto">
+          <div className="w-full max-w-[1600px] mx-auto space-y-3.5">
             {/* Unified Global Filters (Only show on core operational screens) */}
             {['dashboard', 'sla-dashboard', 'reports'].includes(currentRoute) && (
               <div className="no-print">

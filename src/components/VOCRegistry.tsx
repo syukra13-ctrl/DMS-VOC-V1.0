@@ -1528,88 +1528,70 @@ export default function VOCRegistry({
   };
 
   return (
-    <div className="space-y-4 font-sans no-print">
-      {/* 1. Breadcrumb Row */}
-      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 select-none">
-        <span className="hover:text-slate-600 cursor-pointer" onClick={() => onNavigate('dashboard')}>Workspace</span>
-        <span>/</span>
-        <span className="text-slate-600">VOC Registry</span>
-      </div>
-
-      {/* 2. Compact Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 leading-tight">VOC Registry</h1>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-mono font-medium border border-slate-200">
-              {totalRecords} Tiket
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 font-normal mt-0.5">
-            Pusat pencatatan, pemantauan status, dan investigasi Voice of Customer terpadu.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Export to XLSX */}
-          {canExportReports && (
-            <button
-              onClick={handleExportXLSX}
-              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
-              title="Export list to XLSX (Excel)"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Export</span>
-            </button>
-          )}
-
-          {/* Import from XLSX */}
-          {canImportBulk && (
-            <button
-              onClick={() => {
-                setParsedRows([]);
-                setIsImportModalOpen(true);
-              }}
-              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
-              title="Import from XLSX (Excel)"
-            >
-              <Upload className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Import</span>
-            </button>
-          )}
-
-
-          {/* Sync / Refresh */}
-          <button
-            onClick={fetchTickets}
-            className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs"
-            title="Refresh Live Database"
-            disabled={loading}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Reload</span>
-          </button>
-
-          {/* Register Complaint */}
-          {canCreate && (
-            <button
-              onClick={() => onNavigate('wizard')}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shadow-emerald-100/50"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Register New VOC</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 3. Filter Toolbar container (Directly below header) */}
+    <div className="space-y-3 font-sans no-print">
+      {/* 1. Unified Operational Filter & Action Bar */}
       <GlobalFilterBar
         filters={globalFilters}
         setFilters={setGlobalFilters}
         search={globalSearch}
         setSearch={setGlobalSearch}
         tickets={tickets}
+        rightActions={
+          <div className="flex items-center gap-2">
+            {/* Segmented Utility Buttons: Export, Import, Reload */}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden divide-x divide-slate-200">
+              {canExportReports && (
+                <button
+                  type="button"
+                  onClick={handleExportXLSX}
+                  className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                  title="Export list to XLSX (Excel)"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Export</span>
+                </button>
+              )}
+
+              {canImportBulk && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setParsedRows([]);
+                    setIsImportModalOpen(true);
+                  }}
+                  className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                  title="Import from XLSX (Excel)"
+                >
+                  <Upload className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Import</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={fetchTickets}
+                className="px-2.5 py-1.5 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                title="Refresh Live Database"
+                disabled={loading}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Reload</span>
+              </button>
+            </div>
+
+            {/* Primary Action Button */}
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('wizard')}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs shadow-emerald-600/20 shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Register New VOC</span>
+              </button>
+            )}
+          </div>
+        }
       />
 
       {/* 4. VOC Registry Workspace Table */}
