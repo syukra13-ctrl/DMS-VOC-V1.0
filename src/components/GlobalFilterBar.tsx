@@ -134,33 +134,11 @@ export default function GlobalFilterBar({
   }, [filters]);
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-xs font-sans text-xs">
-      <div className="flex flex-wrap items-center gap-2 flex-1">
-        {/* Compact Instant Search */}
-        <div className="relative w-full sm:w-[240px] md:w-[260px]">
-          <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-400">
-            <Search className="w-3.5 h-3.5 text-slate-400/80" />
-          </div>
-          <input
-            type="text"
-            id="workspace-search-input"
-            placeholder="Search VOC Number, Driver, Customer..."
-            value={localSearch}
-            onChange={e => setLocalSearch(e.target.value)}
-            className="w-full pl-9 pr-8 py-1.5 bg-slate-50/60 hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 focus:bg-white focus:ring-1 focus:ring-emerald-500/20 transition-all text-slate-800 placeholder:text-slate-400"
-          />
-          {localSearch && (
-            <button
-              onClick={() => { setLocalSearch(''); setSearch(''); }}
-              className="absolute inset-y-0 right-2.5 flex items-center text-[10px] font-semibold text-slate-400 hover:text-slate-600 transition-colors"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-
-        {/* Primary Select Filters (Quick Filters) */}
-        <div className="flex items-center gap-1.5">
+    <div className="flex flex-col gap-2.5 bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200/80 shadow-xs font-sans text-xs">
+      {/* Row 1: Filter Dropdowns di Kiri & Action Buttons di Kanan (Sejajar Sempurna 1 Baris) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        {/* Sisi Kiri: Quick Filters */}
+        <div className="flex flex-wrap items-center gap-1.5">
           {/* Status */}
           <select
             value={filters.status}
@@ -386,24 +364,47 @@ export default function GlobalFilterBar({
             )}
           </div>
         </div>
+
+        {/* Sisi Kanan: Reset Action & Right Utility Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={handleReset}
+            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-800 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border border-slate-200/60"
+            title="Reset filter values"
+          >
+            <RotateCcw className="w-3 h-3 text-slate-500" />
+            <span>Reset</span>
+          </button>
+
+          {rightActions && (
+            <>
+              <div className="h-4 w-[1px] bg-slate-200 hidden sm:block"></div>
+              {rightActions}
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Reset Action & Right Utility Actions */}
-      <div className="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-        <button
-          onClick={handleReset}
-          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-800 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border border-slate-200/60"
-          title="Reset filter values"
-        >
-          <RotateCcw className="w-3 h-3 text-slate-500" />
-          <span>Reset</span>
-        </button>
-
-        {rightActions && (
-          <>
-            <div className="h-4 w-[1px] bg-slate-200 hidden sm:block"></div>
-            {rightActions}
-          </>
+      {/* Row 2: Full-width Search Bar di Bawah */}
+      <div className="relative w-full">
+        <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-400">
+          <Search className="w-3.5 h-3.5 text-slate-400/80" />
+        </div>
+        <input
+          type="text"
+          id="workspace-search-input"
+          placeholder="Cari berdasarkan No. VOC, Nama Driver, Customer..."
+          value={localSearch}
+          onChange={e => setLocalSearch(e.target.value)}
+          className="w-full pl-9 pr-8 py-1.5 bg-slate-50/70 hover:bg-slate-50 focus:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs font-normal focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all text-slate-800 placeholder:text-slate-400 shadow-2xs"
+        />
+        {localSearch && (
+          <button
+            onClick={() => { setLocalSearch(''); setSearch(''); }}
+            className="absolute inset-y-0 right-2.5 flex items-center text-[10px] font-semibold text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            Clear
+          </button>
         )}
       </div>
     </div>
