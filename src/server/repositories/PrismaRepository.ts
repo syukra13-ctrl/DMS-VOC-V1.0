@@ -157,7 +157,7 @@ const allowedFieldsMap: Record<string, Set<string>> = {
   VOC_HEADER: new Set([
     'voc_number', 'branch', 'received_date', 'source', 'customer', 'customer_pic',
     'driver_id', 'driver_name', 'priority', 'category', 'complaint_detail',
-    'attachment_url', 'operation_lead', 'status', 'created_at', 'updated_at',
+    'attachment_url', 'attendance_doc_url', 'minutes_doc_url', 'operation_lead', 'status', 'created_at', 'updated_at',
     'estimated_due_date', 'assigned_coordinator', 'problem_id', 'smart_value',
     'root_cause_category', 'investigation_notes', 'validation_result', 'validation_status',
     'corrective_action', 'preventive_action', 'solution', 'progress_notes',
