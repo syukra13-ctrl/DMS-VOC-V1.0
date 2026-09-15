@@ -8,6 +8,7 @@ import { VOCTicket, User, TimelineEntry } from '../types.js';
 import { t, translateStatus, translatePriority, formatDate } from '../locales/id.js';
 import { hasPermission } from '../utils/rbac.js';
 import { toUpperCaseText } from '../utils/textFormat.js';
+import { compressImageToFile, COMPRESSION_PROFILES } from '../utils/imageCompressor.js';
 
 interface VOCWizardProps {
   user: User;
@@ -506,16 +507,25 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // 1. Validasi tipe file & batas ukuran maks 5MB
-    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    // 1. Validasi tipe file
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
       onShowToast('Tipe file tidak diizinkan! Hanya PDF, JPG, PNG, atau WEBP.', 'error');
       e.target.value = '';
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      onShowToast('Ukuran file melebihi batas maksimal 5MB!', 'error');
+    // 2. Batas ukuran awal:
+    // PDF dibatasi 5MB (karena tidak melalui kompresi gambar)
+    if (file.type === 'application/pdf' && file.size > 5 * 1024 * 1024) {
+      onShowToast('Ukuran file PDF melebihi batas maksimal 5MB!', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    // Foto HP didukung hingga 25MB (karena otomatis dikompresi di browser menjadi ~300KB)
+    if (file.type.startsWith('image/') && file.size > 25 * 1024 * 1024) {
+      onShowToast('Ukuran foto terlalu besar (maksimal 25MB)!', 'error');
       e.target.value = '';
       return;
     }
@@ -534,11 +544,41 @@ export default function VOCWizard({ user, onShowToast, onNavigate, editingTicket
     const label = docLabels[docType] || 'Dokumen';
 
     setUploadingType(docType);
-    setUploadProgress(prev => ({ ...prev, [docType]: 10 }));
+    setUploadProgress(prev => ({ ...prev, [docType]: 5 }));
 
     try {
+      // 3. Client-Side Pre-Upload Compression:
+      // - GAMBAR / FOTO: Otomatis dikompresi dengan profil HI_RES_DOC (1920px, Q 0.85) agar teks & tanda tangan tetap tajam.
+      // - PDF: Langsung di-bypass tanpa kompresi canvas agar kualitas teks vektor 100% terjaga.
+      let fileToUpload: File = file;
+      if (file.type.startsWith('image/')) {
+        try {
+          const compressed = await compressImageToFile(file, undefined, COMPRESSION_PROFILES.HI_RES_DOC);
+          if (compressed && compressed.size < file.size) {
+            console.log(
+              `[Client Compression] ${label}: ${(file.size / 1024).toFixed(1)} KB -> ${(compressed.size / 1024).toFixed(1)} KB (Hemat ${Math.round((1 - compressed.size / file.size) * 100)}%)`
+            );
+            fileToUpload = compressed;
+          }
+        } catch (compErr) {
+          console.warn('[Client Compression] Gagal kompresi, fallback menggunakan file asli:', compErr);
+          fileToUpload = file;
+        }
+      }
+
+      // Validasi batas akhir file yang dikirim ke server (maks 5MB)
+      if (fileToUpload.size > 5 * 1024 * 1024) {
+        onShowToast('Ukuran file melebihi batas maksimal 5MB!', 'error');
+        setUploadingType(null);
+        setUploadProgress(prev => ({ ...prev, [docType]: null }));
+        e.target.value = '';
+        return;
+      }
+
+      setUploadProgress(prev => ({ ...prev, [docType]: 10 }));
+
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', fileToUpload);
 
       const xhr = new XMLHttpRequest();
 
