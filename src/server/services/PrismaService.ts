@@ -410,6 +410,12 @@ export class PrismaService {
       if (['DRAFT', 'OPEN', 'NEW', ''].includes(curApprovalStatus)) {
         throw new Error('Tiket Komplain yang masih OPEN/DRAFT tidak dapat langsung disetujui tanpa investigasi.');
       }
+      if (decision === 'Approve') {
+        const reviewStatuses = ['REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'WAITING APPROVAL', 'WAITING_APPROVAL'];
+        if (!reviewStatuses.includes(curApprovalStatus)) {
+          throw new Error('Tiket Komplain harus diajukan melalui tahap penutupan (status REVIEW) sebelum dapat disetujui.');
+        }
+      }
       if (decision === 'Approve' || decision === 'Mark as Done') {
         const valRes = String(existing.validation_result || 'VALID').toUpperCase();
         if (valRes === 'VALID') {

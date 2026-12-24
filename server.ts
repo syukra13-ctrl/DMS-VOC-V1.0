@@ -2212,6 +2212,10 @@ app.post('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
     }
 
     assertTicketScope(user, ticket);
+    if (['DONE', 'CLOSED', 'APPROVED'].includes(String(ticket.status || '').toUpperCase())) {
+      res.status(400).json({ success: false, message: 'Tiket yang sudah selesai tidak dapat diubah lampirannya.' });
+      return;
+    }
     const previousUrl = ticket.attachment_url;
 
     // Update ticket in database FIRST before removing previous file
@@ -2281,6 +2285,10 @@ app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
     }
 
     assertTicketScope(user, ticket);
+    if (['DONE', 'CLOSED', 'APPROVED'].includes(String(ticket.status || '').toUpperCase())) {
+      res.status(400).json({ success: false, message: 'Tiket yang sudah selesai tidak dapat dihapus lampirannya.' });
+      return;
+    }
     const currentUrl = (ticket as any)[targetField];
 
     // Update ticket in database FIRST before removing storage file
@@ -2920,6 +2928,12 @@ app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('manage_
       }
 
       const rolePerms = defaultRolePermissions[rawRole] || defaultRolePermissions['Operation Lead'] || [];
+      const hasCustomPerms = Array.isArray(u.permissions) && u.permissions.length > 0;
+      if (hasCustomPerms && !isAdminUser(caller) && !userHasPermission(caller, 'manage_rbac')) {
+        failedCount++;
+        errors.push({ username: rawUsername, message: 'Forbidden: Memerlukan izin manage_rbac untuk menetapkan permissions kustom saat impor.' });
+        continue;
+      }
 
       const newUser = {
         employee_id: empId,
@@ -2933,7 +2947,7 @@ app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('manage_
         status: ['ACTIVE', 'INACTIVE'].includes(rawStatus) ? rawStatus : 'ACTIVE',
         failed_attempts: 0,
         locked_until: null,
-        permissions: Array.isArray(u.permissions) && u.permissions.length > 0 ? u.permissions : rolePerms
+        permissions: hasCustomPerms ? u.permissions : rolePerms
       };
 
       await repos.MASTER_USER.create(newUser);
