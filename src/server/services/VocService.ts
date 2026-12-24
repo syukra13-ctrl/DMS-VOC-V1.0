@@ -1,9 +1,66 @@
 import { repos, PrismaService } from './PrismaService.js';
 import { generateUUID } from '../db.js';
-import { isPrismaActive } from '../dbPrisma.js';
+import { isPrismaActive, getPrismaClient } from '../dbPrisma.js';
 
 const isDoneOrClosed = (s?: string) => ['DONE', 'CLOSED', 'APPROVED'].includes((s || '').toUpperCase()) || s === 'Done';
 const isReviewOrWaiting = (s?: string) => ['REVIEW', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'WAITING APPROVAL', 'WAITING_APPROVAL'].includes((s || '').toUpperCase()) || s === 'Review';
+
+const REVIEWER_ROLES = [
+  'Function Head', 'Koordinator Area', 'Driver Coordinator',
+  'Operation Support', 'Head Of Business Operation', 'System Support', 'Driver Section Head'
+];
+
+function getDefaultPermsForRole(role?: string): string[] {
+  if (role === 'Administrator' || role === 'Admin' || role === 'SUPERADMIN') {
+    return [
+      'view_dashboard', 'view_voc_registry', 'view_reports', 'view_master_data', 'view_system_security',
+      'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'delete_voc',
+      'manage_master_data', 'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history',
+      'restore_backup', 'export_reports', 'import_voc_bulk', 'view_customer_feedback',
+      'assign_ticket_to_ol', 'view_voc_wizard_demo'
+    ];
+  }
+  if (role && REVIEWER_ROLES.includes(role)) {
+    return [
+      'view_dashboard', 'view_voc_registry', 'view_reports', 'edit_step1', 'edit_step2', 'edit_step3',
+      'approve_reject_voc', 'view_customer_feedback', 'export_reports'
+    ];
+  }
+  if (role === 'Operation Lead') {
+    return [
+      'view_dashboard', 'view_voc_registry', 'view_reports', 'create_voc', 'edit_step1', 'edit_step2',
+      'edit_step3', 'export_reports'
+    ];
+  }
+  return ['view_dashboard', 'view_voc_registry', 'view_reports', 'export_reports'];
+}
+
+export function userHasStepPermission(
+  user: { role?: string; permissions?: string[] } | null | undefined,
+  keys: string[]
+): boolean {
+  if (!user) return false;
+  if (user.role === 'Administrator' || user.role === 'Admin' || user.role === 'SUPERADMIN') {
+    return true;
+  }
+  const userPerms = (Array.isArray(user.permissions) && user.permissions.length > 0)
+    ? user.permissions
+    : getDefaultPermsForRole(user.role);
+
+  return keys.some(k => userPerms.includes(k));
+}
+
+export function assertTicketScope(user: any, ticket: any): void {
+  if (!user) throw new Error('Unauthorized.');
+  if (user.role === 'Operation Lead' && ticket) {
+    const ticketOpLead = ticket.operation_lead ? String(ticket.operation_lead).trim().toLowerCase() : '';
+    const userFullName = user.full_name ? String(user.full_name).trim().toLowerCase() : '';
+    const userUsername = user.username ? String(user.username).trim().toLowerCase() : '';
+    if (ticketOpLead && ticketOpLead !== userFullName && ticketOpLead !== userUsername) {
+      throw new Error('Forbidden: Anda tidak memiliki akses untuk mengubah tiket VOC ini.');
+    }
+  }
+}
 
 export interface WorkflowValidationResult {
   valid: boolean;
@@ -21,32 +78,8 @@ export class VocService {
   ): WorkflowValidationResult {
     const errors: string[] = [];
 
-    // Check permissions
-    const userPerms = Array.isArray(user?.permissions) && user.permissions.length > 0
-      ? user.permissions
-      : [];
-
-    const hasP = (keys: string[]) => {
-      if (!user) return false;
-      if (user.role === 'Administrator') return true;
-      if (user.role === 'Operation Lead' && step <= 3) return true;
-      const reviewerRoles = [
-        'Function Head', 'Koordinator Area', 'Driver Coordinator',
-        'Operation Support', 'Head Of Business Operation', 'System Support', 'Driver Section Head'
-      ];
-      if (user.role && reviewerRoles.includes(user.role)) return true;
-      return keys.some(k => 
-        userPerms.includes(k) ||
-        (k === 'Create VOC' && userPerms.includes('create_voc')) ||
-        (k === 'create_voc' && userPerms.includes('Create VOC')) ||
-        (k === 'Edit Wizard Step 1' && userPerms.includes('edit_step1')) ||
-        (k === 'edit_step1' && userPerms.includes('Edit Wizard Step 1')) ||
-        (k === 'Edit Wizard Step 2' && userPerms.includes('edit_step2')) ||
-        (k === 'edit_step2' && userPerms.includes('Edit Wizard Step 2')) ||
-        (k === 'Edit Wizard Step 3' && userPerms.includes('edit_step3')) ||
-        (k === 'edit_step3' && userPerms.includes('Edit Wizard Step 3'))
-      );
-    };
+    // Check permissions strictly (no blind role bypass when explicit permissions are set)
+    const hasP = (keys: string[]) => userHasStepPermission(user, keys);
 
     if (step === 1 && !hasP(['create_voc', 'Create VOC', 'edit_step1', 'Edit Wizard Step 1'])) {
       errors.push('User is not authorized to create or edit VOC Step 1 complaints.');
@@ -125,8 +158,11 @@ export class VocService {
     };
   }
 
-  // 2. Dynamic SLA & Health Calculations
-  public static async getProcessedTickets(options?: { take?: number; skip?: number; where?: any }): Promise<any[]> {
+  // 2. Dynamic SLA & Health Calculations (PURE READ by default; pass runSlaSideEffects=true only from dedicated SLA job)
+  public static async getProcessedTickets(
+    options?: { take?: number; skip?: number; where?: any },
+    runSlaSideEffects: boolean = false
+  ): Promise<any[]> {
     const tickets = await repos.VOC_HEADER.findAll(options);
     const slas = await repos.MASTER_SLA.findAll({ take: 100 });
 
@@ -285,83 +321,88 @@ export class VocService {
 
       // ---------------------------------------------------------
       // OPERATIONAL ENGINES: Escalations & Reminders checks
+      // ONLY executed when explicitly triggered (never on GET) and ONLY for Complaints!
       // ---------------------------------------------------------
       let updatedFields: any = {};
       let needsDatabaseWrite = false;
 
-      // 1. ESCALATION ENGINE CHECK
-      let escalationRole = slaConfig.escalation_role || 'Administrator';
-      let escalationHours = slaConfig.escalation_hours || 24;
+      if (runSlaSideEffects && isComplaint && !isDoneOrClosed(t.status)) {
+        // 1. ESCALATION ENGINE CHECK
+        let escalationRole = slaConfig.escalation_role || 'Administrator';
+        let escalationHours = slaConfig.escalation_hours || 24;
 
-      // Check Critical and High conditions specifically or rely on MASTER_SLA's escalation configuration
-      let isEscalationTriggered = false;
-      if (t.priority === 'HIGH' && !isDoneOrClosed(t.status) && elapsedTotalMs > 48 * 3600 * 1000) {
-        escalationRole = 'Function Head';
-        isEscalationTriggered = true;
-      } else if (elapsedTotalMs > escalationHours * 3600 * 1000 && !isDoneOrClosed(t.status)) {
-        isEscalationTriggered = true;
-      }
+        let isEscalationTriggered = false;
+        if (t.priority === 'HIGH' && elapsedTotalMs > 48 * 3600 * 1000) {
+          escalationRole = 'Function Head';
+          isEscalationTriggered = true;
+        } else if (elapsedTotalMs > escalationHours * 3600 * 1000) {
+          isEscalationTriggered = true;
+        }
 
-      if (isEscalationTriggered && t.escalation_level !== escalationRole) {
-        updatedFields.escalation_level = escalationRole;
-        updatedFields.escalated = true;
-        needsDatabaseWrite = true;
+        if (isEscalationTriggered && t.escalation_level !== escalationRole) {
+          updatedFields.escalation_level = escalationRole;
+          updatedFields.escalated = true;
+          needsDatabaseWrite = true;
 
-        // Create timeline progress
-        await repos.VOC_PROGRESS.create({
-          id: generateUUID(),
-          voc_number: t.voc_number,
-          user: 'SYSTEM_SLA',
-          activity: 'ESCALATION',
-          timestamp: new Date().toISOString(),
-          comment: `SLA escalation triggered. Ticket escalated to ${escalationRole} due to unresolved SLA threshold breach.`
-        });
+          await repos.VOC_PROGRESS.create({
+            id: generateUUID(),
+            voc_number: t.voc_number,
+            user: 'SYSTEM_SLA',
+            activity: 'ESCALATION',
+            timestamp: new Date().toISOString(),
+            comment: `SLA escalation triggered. Ticket escalated to ${escalationRole} due to unresolved SLA threshold breach.`
+          });
 
-        // Create notification
-        await repos.NOTIFICATION.create({
-          id: generateUUID(),
-          timestamp: new Date().toISOString(),
-          title: `Escalated Case: ${t.voc_number}`,
-          message: `VOC ticket ${t.voc_number} has been escalated to ${escalationRole} due to SLA breach.`,
-          type: 'escalated',
-          voc_number: t.voc_number,
-          roles: [escalationRole, 'Administrator'],
-          users: [],
-          read_by: []
-        });
+          await repos.NOTIFICATION.create({
+            id: generateUUID(),
+            timestamp: new Date().toISOString(),
+            title: `Escalated Case: ${t.voc_number}`,
+            message: `VOC ticket ${t.voc_number} has been escalated to ${escalationRole} due to SLA breach.`,
+            type: 'escalated',
+            voc_number: t.voc_number,
+            roles: [escalationRole, 'Administrator'],
+            users: [],
+            read_by: []
+          });
 
-        // Write Audit Log
-        await PrismaService.logEvent(
-          'SYSTEM_SLA',
-          'ESCALATE_VOC',
-          'SLA_ENGINE',
-          `VOC ${t.voc_number} automatically escalated to ${escalationRole} due to SLA breach.`,
-          'SUCCESS',
-          '127.0.0.1',
-          'Server',
-          18,
-          true,
-          ''
-        );
-      }
+          await PrismaService.logEvent(
+            'SYSTEM_SLA',
+            'ESCALATE_VOC',
+            'SLA_ENGINE',
+            `VOC ${t.voc_number} automatically escalated to ${escalationRole} due to SLA breach.`,
+            'SUCCESS',
+            '127.0.0.1',
+            'Server',
+            18,
+            true,
+            ''
+          );
+        }
 
-      // 2. REMINDER ENGINE CHECK
-      if (!isDoneOrClosed(t.status)) {
+        // 2. REMINDER ENGINE CHECK (exact Set token match so '24h' never matches '4h')
         const activeRemainingMs = !t.response_date ? remainingResponseMs : remainingResolutionMs;
         const activeRemainingHrs = activeRemainingMs / (3600 * 1000);
         
-        const triggers = (slaConfig.reminder_triggers || "24,12,4,1").split(',').map((x: string) => parseInt(x.trim(), 10));
-        let currentSent = t.sent_reminders || "";
+        const triggers = (slaConfig.reminder_triggers || "24,12,4,1")
+          .split(',')
+          .map((x: string) => parseInt(x.trim(), 10))
+          .filter((n: number) => !isNaN(n) && n > 0);
+        const sentSet = new Set(
+          String(t.sent_reminders || '')
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        );
+        let reminderChanged = false;
 
         for (const trig of triggers) {
           if (activeRemainingHrs <= trig && activeRemainingHrs > 0) {
             const token = `${trig}h`;
-            if (!currentSent.includes(token)) {
-              currentSent = currentSent ? `${currentSent},${token}` : token;
-              updatedFields.sent_reminders = currentSent;
+            if (!sentSet.has(token)) {
+              sentSet.add(token);
+              reminderChanged = true;
               needsDatabaseWrite = true;
 
-              // Generate reminder Notification
               await repos.NOTIFICATION.create({
                 id: generateUUID(),
                 timestamp: new Date().toISOString(),
@@ -374,7 +415,6 @@ export class VocService {
                 read_by: []
               });
 
-              // Log audit event
               await PrismaService.logEvent(
                 'SYSTEM_SLA',
                 'REMINDER_GENERATION',
@@ -392,9 +432,9 @@ export class VocService {
         }
 
         // Over SLA reminder
-        if (activeRemainingMs === 0 && !currentSent.includes('over_sla')) {
-          currentSent = currentSent ? `${currentSent},over_sla` : 'over_sla';
-          updatedFields.sent_reminders = currentSent;
+        if (activeRemainingMs === 0 && !sentSet.has('over_sla')) {
+          sentSet.add('over_sla');
+          reminderChanged = true;
           needsDatabaseWrite = true;
 
           await repos.NOTIFICATION.create({
@@ -421,6 +461,10 @@ export class VocService {
             true,
             ''
           );
+        }
+
+        if (reminderChanged) {
+          updatedFields.sent_reminders = Array.from(sentSet).join(',');
         }
       }
 
@@ -885,8 +929,12 @@ export class VocService {
     if (vocNumber) {
       existingTicket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
       if (!existingTicket) throw new Error(`VOC Ticket ${vocNumber} not found.`);
-      if (existingTicket.status === 'DONE') {
+      assertTicketScope(user, existingTicket);
+      if (isDoneOrClosed(existingTicket.status)) {
         throw new Error('Tiket yang sudah DONE tidak dapat diubah.');
+      }
+      if (!isDraft && !['DRAFT', 'OPEN', 'NEW', ''].includes((existingTicket.status || '').toUpperCase())) {
+        // Prevent silently resetting advanced statuses back to OPEN
       }
     }
 
@@ -903,8 +951,16 @@ export class VocService {
       let savedTicket;
       const voc_type = body.voc_type || 'Komplain';
       const category = voc_type === 'Komplain' ? (body.category || '') : '';
-      const status = isDraft ? 'DRAFT' : 'OPEN';
+      // Never reset an already-progressed ticket back to OPEN/DRAFT on Step 1 edit
+      let status = isDraft ? 'DRAFT' : 'OPEN';
+      if (existingTicket) {
+        const curUpper = String(existingTicket.status || '').toUpperCase();
+        if (!['', 'DRAFT', 'OPEN', 'NEW'].includes(curUpper)) {
+          status = existingTicket.status;
+        }
+      }
 
+      const nowIso = new Date().toISOString();
       const updatedBody = {
         branch: body.branch || '',
         received_date: body.received_date || '',
@@ -925,57 +981,137 @@ export class VocService {
         status,
         estimated_due_date,
         updated_by: username,
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
       };
 
+      const prisma = getPrismaClient();
+
       if (resolvedVocNumber && existingTicket) {
-        // C1. Save Header (Update)
-        savedTicket = await repos.VOC_HEADER.update('voc_number', resolvedVocNumber, updatedBody);
-
-        // D1. Save Progress & Create Timeline
-        await PrismaService.addTimelineRecord(resolvedVocNumber, username, isDraft ? 'Draft Saved' : 'VOC Submitted', isDraft ? 'VOC Draft details saved.' : 'VOC Submitted and set to OPEN.');
-        await PrismaService.logEvent(username, 'UPDATE_VOC_INPUT', 'VOC_MODULE', `Updated Step 1 details for VOC ${resolvedVocNumber}`);
+        const activity = isDraft ? 'Draft Saved' : 'VOC Submitted';
+        const comment = isDraft ? 'VOC Draft details saved.' : 'VOC Submitted and set to OPEN.';
+        if (prisma && typeof prisma.$transaction === 'function') {
+          savedTicket = await prisma.$transaction(async (tx: any) => {
+            await tx.vocHeader.updateMany({ where: { voc_number: resolvedVocNumber }, data: updatedBody });
+            const row = await tx.vocHeader.findFirst({ where: { voc_number: resolvedVocNumber } });
+            await tx.vocProgress.create({
+              data: { id: generateUUID(), voc_number: resolvedVocNumber, timestamp: nowIso, user: username, activity, comment }
+            });
+            await tx.systemLog.create({
+              data: {
+                id: generateUUID(), timestamp: nowIso, username, action: 'UPDATE_VOC_INPUT', moduleName: 'VOC_MODULE',
+                detail: `Updated Step 1 details for VOC ${resolvedVocNumber}`, status: 'SUCCESS',
+                ip_address: '127.0.0.1', user_agent: 'Server', execution_time_ms: 0, success: true, failure_reason: ''
+              }
+            });
+            return row;
+          });
+        } else {
+          savedTicket = await repos.VOC_HEADER.update('voc_number', resolvedVocNumber, updatedBody);
+          await PrismaService.addTimelineRecord(resolvedVocNumber, username, activity, comment);
+          await PrismaService.logEvent(username, 'UPDATE_VOC_INPUT', 'VOC_MODULE', `Updated Step 1 details for VOC ${resolvedVocNumber}`);
+        }
       } else {
-        // B2. Generate Number
-        resolvedVocNumber = await PrismaService.generateVocNumber();
-
-        // C2. Save Header (Insert)
-        const newTicket = {
-          ...updatedBody,
-          voc_number: resolvedVocNumber,
-          created_by: username,
-          updated_by: username,
-          created_at: new Date().toISOString(),
-          assigned_coordinator: '',
-          problem_id: '',
-          smart_value: '',
-          root_cause_category: '',
-          investigation_notes: '',
-          validation_result: '',
-          validation_status: 'OPEN',
-          corrective_action: '',
-          preventive_action: '',
-          solution: '',
-          progress_notes: '',
-          progress_status: 'Pending',
-          response_date: null,
-          completion_date: null,
-          agreement_date: null,
-          execution_date: null,
-          review_date: null,
-          review_notes: '',
-          reviewer: '',
-          closing_notes: '',
-          internal_notes: '',
-          rating: null,
-          feedback_comment: ''
-        };
-
-        savedTicket = await repos.VOC_HEADER.create(newTicket);
-
-        // D2. Save Progress & Create Timeline
-        await PrismaService.addTimelineRecord(resolvedVocNumber, username, isDraft ? 'Draft Created' : 'VOC Created', isDraft ? 'VOC Draft initiated.' : `Complaint registered. Status set to OPEN.`);
-        await PrismaService.logEvent(username, 'CREATE_VOC', 'VOC_MODULE', `Registered new VOC Ticket ${resolvedVocNumber}`);
+        // Retry up to 3 times on unique-number collision (P2002) under concurrent submits
+        let attempt = 0;
+        while (attempt < 3) {
+          attempt++;
+          try {
+            if (prisma && typeof prisma.$transaction === 'function') {
+              savedTicket = await prisma.$transaction(async (tx: any) => {
+                const nextVoc = await PrismaService.generateVocNumber(tx);
+                resolvedVocNumber = nextVoc;
+                const newTicket = {
+                  ...updatedBody,
+                  voc_number: nextVoc,
+                  created_by: username,
+                  updated_by: username,
+                  created_at: nowIso,
+                  assigned_coordinator: '',
+                  problem_id: '',
+                  smart_value: '',
+                  root_cause_category: '',
+                  investigation_notes: '',
+                  validation_result: '',
+                  validation_status: 'OPEN',
+                  corrective_action: '',
+                  preventive_action: '',
+                  solution: '',
+                  progress_notes: '',
+                  progress_status: 'Pending',
+                  response_date: null,
+                  completion_date: null,
+                  agreement_date: null,
+                  execution_date: null,
+                  review_date: null,
+                  review_notes: '',
+                  reviewer: '',
+                  closing_notes: '',
+                  internal_notes: '',
+                  rating: null,
+                  feedback_comment: ''
+                };
+                const created = await tx.vocHeader.create({ data: newTicket });
+                await tx.vocProgress.create({
+                  data: {
+                    id: generateUUID(), voc_number: nextVoc, timestamp: nowIso, user: username,
+                    activity: isDraft ? 'Draft Created' : 'VOC Created',
+                    comment: isDraft ? 'VOC Draft initiated.' : `Complaint registered. Status set to OPEN.`
+                  }
+                });
+                await tx.systemLog.create({
+                  data: {
+                    id: generateUUID(), timestamp: nowIso, username, action: 'CREATE_VOC', moduleName: 'VOC_MODULE',
+                    detail: `Registered new VOC Ticket ${nextVoc}`, status: 'SUCCESS',
+                    ip_address: '127.0.0.1', user_agent: 'Server', execution_time_ms: 0, success: true, failure_reason: ''
+                  }
+                });
+                return created;
+              });
+            } else {
+              resolvedVocNumber = await PrismaService.generateVocNumber();
+              const newTicket = {
+                ...updatedBody,
+                voc_number: resolvedVocNumber,
+                created_by: username,
+                updated_by: username,
+                created_at: nowIso,
+                assigned_coordinator: '',
+                problem_id: '',
+                smart_value: '',
+                root_cause_category: '',
+                investigation_notes: '',
+                validation_result: '',
+                validation_status: 'OPEN',
+                corrective_action: '',
+                preventive_action: '',
+                solution: '',
+                progress_notes: '',
+                progress_status: 'Pending',
+                response_date: null,
+                completion_date: null,
+                agreement_date: null,
+                execution_date: null,
+                review_date: null,
+                review_notes: '',
+                reviewer: '',
+                closing_notes: '',
+                internal_notes: '',
+                rating: null,
+                feedback_comment: ''
+              };
+              savedTicket = await repos.VOC_HEADER.create(newTicket);
+              await PrismaService.addTimelineRecord(resolvedVocNumber, username, isDraft ? 'Draft Created' : 'VOC Created', isDraft ? 'VOC Draft initiated.' : `Complaint registered. Status set to OPEN.`);
+              await PrismaService.logEvent(username, 'CREATE_VOC', 'VOC_MODULE', `Registered new VOC Ticket ${resolvedVocNumber}`);
+            }
+            break;
+          } catch (createErr: any) {
+            const isUniqueConflict = createErr?.code === 'P2002' || String(createErr?.message || '').includes('Unique constraint');
+            if (isUniqueConflict && attempt < 3) {
+              continue;
+            }
+            throw createErr;
+          }
+        }
       }
 
       return savedTicket;
@@ -992,8 +1128,17 @@ export class VocService {
     body: any,
     user: any
   ): Promise<any> {
+    if (!userHasStepPermission(user, ['edit_step2', 'Edit Wizard Step 2'])) {
+      throw new Error('Forbidden: Anda tidak memiliki izin untuk mengubah Step 2 (Investigasi).');
+    }
+
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) throw new Error(`VOC Ticket ${vocNumber} not found.`);
+
+    assertTicketScope(user, existing);
+    if (isDoneOrClosed(existing.status)) {
+      throw new Error('Tiket yang sudah DONE tidak dapat diubah.');
+    }
 
     const isDraft = body.is_draft === true;
 
@@ -1031,15 +1176,35 @@ export class VocService {
         updated_at: new Date().toISOString()
       };
 
-      const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updatedFields);
-
+      const nowIso = new Date().toISOString();
       const timelineActivity = isDraft ? 'Investigation Updated' : 'Investigation Completed';
       const timelineComment = isDraft 
         ? `Investigation progress updated and status set to ON PROGRESS.`
         : `Investigation progress completed and status set to COMPLETE.`;
 
-      await PrismaService.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
-      await PrismaService.logEvent(username, 'UPDATE_VOC_VALIDATION', 'VOC_MODULE', `Updated Step 2 for VOC ${vocNumber}`);
+      const prisma = getPrismaClient();
+      let updated: any;
+      if (prisma && typeof prisma.$transaction === 'function') {
+        updated = await prisma.$transaction(async (tx: any) => {
+          await tx.vocHeader.updateMany({ where: { voc_number: vocNumber }, data: updatedFields });
+          const row = await tx.vocHeader.findFirst({ where: { voc_number: vocNumber } });
+          await tx.vocProgress.create({
+            data: { id: generateUUID(), voc_number: vocNumber, timestamp: nowIso, user: username, activity: timelineActivity, comment: timelineComment }
+          });
+          await tx.systemLog.create({
+            data: {
+              id: generateUUID(), timestamp: nowIso, username, action: 'UPDATE_VOC_VALIDATION', moduleName: 'VOC_MODULE',
+              detail: `Updated Step 2 for VOC ${vocNumber}`, status: 'SUCCESS',
+              ip_address: '127.0.0.1', user_agent: 'Server', execution_time_ms: 0, success: true, failure_reason: ''
+            }
+          });
+          return row;
+        });
+      } else {
+        updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updatedFields);
+        await PrismaService.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
+        await PrismaService.logEvent(username, 'UPDATE_VOC_VALIDATION', 'VOC_MODULE', `Updated Step 2 for VOC ${vocNumber}`);
+      }
 
       return updated;
     } catch (err: any) {
@@ -1055,8 +1220,17 @@ export class VocService {
     body: any,
     user: any
   ): Promise<any> {
+    if (!userHasStepPermission(user, ['edit_step3', 'Edit Wizard Step 3'])) {
+      throw new Error('Forbidden: Anda tidak memiliki izin untuk mengubah Step 3 (Penutupan).');
+    }
+
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) throw new Error(`VOC Ticket ${vocNumber} not found.`);
+
+    assertTicketScope(user, existing);
+    if (isDoneOrClosed(existing.status)) {
+      throw new Error('Tiket yang sudah DONE tidak dapat diubah.');
+    }
 
     const isComplete = body.is_complete === true;
 
@@ -1085,13 +1259,33 @@ export class VocService {
         updated_at: new Date().toISOString()
       };
 
-      const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updatedFields);
-
+      const nowIso = new Date().toISOString();
       const timelineActivity = isComplete ? 'Diajukan ke Reviewer' : 'Catatan Penutupan Disimpan';
       const timelineComment = isComplete ? 'Penanganan selesai dan tiket diajukan ke Reviewer untuk peninjauan akhir.' : 'Draft catatan penutupan kasus disimpan.';
 
-      await PrismaService.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
-      await PrismaService.logEvent(username, 'UPDATE_VOC_ACTIONS', 'VOC_MODULE', `Saved step 3 details for VOC ${vocNumber}. Is Complete: ${isComplete}`);
+      const prisma = getPrismaClient();
+      let updated: any;
+      if (prisma && typeof prisma.$transaction === 'function') {
+        updated = await prisma.$transaction(async (tx: any) => {
+          await tx.vocHeader.updateMany({ where: { voc_number: vocNumber }, data: updatedFields });
+          const row = await tx.vocHeader.findFirst({ where: { voc_number: vocNumber } });
+          await tx.vocProgress.create({
+            data: { id: generateUUID(), voc_number: vocNumber, timestamp: nowIso, user: username, activity: timelineActivity, comment: timelineComment }
+          });
+          await tx.systemLog.create({
+            data: {
+              id: generateUUID(), timestamp: nowIso, username, action: 'UPDATE_VOC_ACTIONS', moduleName: 'VOC_MODULE',
+              detail: `Saved step 3 details for VOC ${vocNumber}. Is Complete: ${isComplete}`, status: 'SUCCESS',
+              ip_address: '127.0.0.1', user_agent: 'Server', execution_time_ms: 0, success: true, failure_reason: ''
+            }
+          });
+          return row;
+        });
+      } else {
+        updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updatedFields);
+        await PrismaService.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
+        await PrismaService.logEvent(username, 'UPDATE_VOC_ACTIONS', 'VOC_MODULE', `Saved step 3 details for VOC ${vocNumber}. Is Complete: ${isComplete}`);
+      }
 
       return updated;
     } catch (err: any) {

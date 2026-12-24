@@ -6,7 +6,7 @@ export interface BaseRow {
   [key: string]: any;
 }
 
-const modelMap: Record<string, string> = {
+export const modelMap: Record<string, string> = {
   MASTER_USER: 'masterUser',
   MASTER_BRANCH: 'masterBranch',
   MASTER_AREA: 'masterArea',
@@ -16,7 +16,6 @@ const modelMap: Record<string, string> = {
   MASTER_DRIVER: 'masterDriver',
   MASTER_COORDINATOR: 'masterCoordinator',
   MASTER_CATEGORY: 'masterCategory',
-  MASTER_PRIORITY: 'masterPriority',
   MASTER_SMART: 'masterSmart',
   MASTER_STATUS: 'masterStatus',
   MASTER_SLA: 'masterSla',
@@ -37,7 +36,7 @@ const modelMap: Record<string, string> = {
   AUDIT_LOG: 'auditLog'
 };
 
-const tablePKMap: Record<string, string> = {
+export const tablePKMap: Record<string, string> = {
   MASTER_USER: 'employee_id',
   MASTER_BRANCH: 'id',
   MASTER_AREA: 'id',
@@ -47,7 +46,6 @@ const tablePKMap: Record<string, string> = {
   MASTER_DRIVER: 'id',
   MASTER_COORDINATOR: 'id',
   MASTER_CATEGORY: 'id',
-  MASTER_PRIORITY: 'priority',
   MASTER_SMART: 'smart_code',
   MASTER_STATUS: 'status',
   MASTER_SLA: 'priority',
@@ -130,7 +128,7 @@ export async function generateMasterId(tableName: string, prefix: string): Promi
   }
 }
 
-const allowedFieldsMap: Record<string, Set<string>> = {
+export const allowedFieldsMap: Record<string, Set<string>> = {
   MASTER_USER: new Set([
     'employee_id', 'username', 'full_name', 'password_hash', 'role', 'branch', 'area',
     'department', 'status', 'failed_attempts', 'locked_until', 'permissions',
@@ -144,7 +142,6 @@ const allowedFieldsMap: Record<string, Set<string>> = {
   MASTER_DRIVER: new Set(['id', 'name', 'license_no', 'phone_number', 'status', 'branch', 'created_at', 'updated_at', 'deleted_at']),
   MASTER_COORDINATOR: new Set(['id', 'name', 'email', 'branch', 'status', 'created_at', 'updated_at', 'deleted_at']),
   MASTER_CATEGORY: new Set(['id', 'name', 'description', 'status', 'created_at', 'updated_at', 'deleted_at']),
-  MASTER_PRIORITY: new Set(['priority', 'response_sla_hours', 'resolution_sla_hours', 'status', 'created_at', 'updated_at', 'deleted_at']),
   MASTER_SMART: new Set(['smart_code', 'smart_value', 'description', 'status', 'created_at', 'updated_at', 'deleted_at']),
   MASTER_STATUS: new Set(['status', 'seq', 'description', 'status_active', 'created_at', 'updated_at', 'deleted_at']),
   MASTER_SLA: new Set(['priority', 'response_hours', 'resolution_hours', 'reminder_triggers', 'escalation_hours', 'escalation_role', 'status', 'created_at', 'updated_at', 'deleted_at']),

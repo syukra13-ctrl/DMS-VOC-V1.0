@@ -187,17 +187,6 @@ const tablesConfig: Record<string, TableDef> = {
       { key: 'description', label: 'Deskripsi Status', type: 'string', required: true },
       { key: 'status_active', label: 'Status Keaktifan', type: 'select', options: ['ACTIVE', 'INACTIVE'], required: true }
     ]
-  },
-  MASTER_PRIORITY: {
-    name: 'MASTER_PRIORITY',
-    label: 'Master SLA Prioritas',
-    pk: 'priority',
-    fields: [
-      { key: 'priority', label: 'Prioritas (LOW/HIGH)', type: 'string', required: true },
-      { key: 'response_sla_hours', label: 'SLA Respon (Jam)', type: 'number', required: true },
-      { key: 'resolution_sla_hours', label: 'SLA Resolusi (Jam)', type: 'number', required: true },
-      { key: 'status', label: 'Status', type: 'select', options: ['ACTIVE', 'INACTIVE'], required: true }
-    ]
   }
 };
 
@@ -213,7 +202,6 @@ const tablePrefixes: Record<string, string> = {
   MASTER_SOLUTION: 'SOL',
   MASTER_SMART: 'SMT',
   MASTER_STATUS: 'ST',
-  MASTER_PRIORITY: 'PR',
   MASTER_SLA: 'SLA',
   MASTER_DEPARTMENT: 'DP',
   MASTER_AREA: 'AR',

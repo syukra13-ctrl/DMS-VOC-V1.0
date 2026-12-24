@@ -22,7 +22,7 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
   const fetchSummary = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/voc/${vocNumber}`);
+      const res = await fetch(`/api/public/voc/${encodeURIComponent(vocNumber)}/feedback-info`);
       if (res.ok) {
         const json = await res.json();
         const data = json.success ? json.data : json;
@@ -61,7 +61,7 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
 
     setLoading(true);
     try {
-      const res = await fetch(`/api/voc/${vocNumber}/feedback`, {
+      const res = await fetch(`/api/voc/${encodeURIComponent(vocNumber)}/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -66,7 +66,6 @@ export class MigrationService {
       MASTER_ROLE: { model: 'masterRole', pkField: 'name', ids: [] },
       MASTER_STATUS: { model: 'masterStatus', pkField: 'status', ids: [] },
       MASTER_SMART: { model: 'masterSmart', pkField: 'smart_code', ids: [] },
-      MASTER_PRIORITY: { model: 'masterPriority', pkField: 'priority', ids: [] },
       MASTER_SLA: { model: 'masterSla', pkField: 'priority', ids: [] },
       MASTER_CATEGORY: { model: 'masterCategory', pkField: 'id', ids: [] },
       MASTER_COORDINATOR: { model: 'masterCoordinator', pkField: 'id', ids: [] },

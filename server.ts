@@ -20,7 +20,8 @@ import {
 } from './src/server/backup.js';
 import ExcelJS from 'exceljs';
 import { repos, PrismaService } from './src/server/services/PrismaService.js';
-import { VocService } from './src/server/services/VocService.js';
+import { VocService, assertTicketScope } from './src/server/services/VocService.js';
+import { tablePKMap } from './src/server/repositories/PrismaRepository.js';
 import { isPrismaActive, getPrismaClient, queryContextStore } from './src/server/dbPrisma.js';
 import { masterCache } from './src/server/cache.js';
 import { MigrationService } from './src/server/services/MigrationService.js';
@@ -61,8 +62,8 @@ try {
   Logger.warn('[Server Startup] Warning: Could not create uploads directory:', err.message);
 }
 
-// Database initialization state tracking
-let isInitializing = !process.env.VERCEL && !!process.env.DATABASE_URL;
+// Database initialization state tracking (no destructive auto-migration at startup)
+let isInitializing = false;
 
 // Multer storage setup for file uploads
 const storage = multer.diskStorage({
@@ -75,14 +76,67 @@ const storage = multer.diskStorage({
     cb(null, file.fieldname + '-' + uniqueSuffix + ext);
   }
 });
-const upload = multer({ storage });
+const ALLOWED_UPLOAD_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp'
+]);
+const ALLOWED_UPLOAD_EXTS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp']);
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB max at intake
+    files: 1
+  },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    // Allow backup xlsx on /api/reports/restore
+    if (req.path === '/api/reports/restore') {
+      if (ext === '.xlsx' || file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+        cb(null, true);
+      } else {
+        cb(new Error('Hanya file backup .xlsx yang diizinkan.'));
+      }
+      return;
+    }
+    if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.mimetype) || !ALLOWED_UPLOAD_EXTS.has(ext)) {
+      cb(new Error('Tipe file tidak diizinkan! Hanya PDF, JPG, PNG, atau WEBP.'));
+      return;
+    }
+    cb(null, true);
+  }
+});
 
 // JSON and URL-encoded body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
-// Serve public uploads statically
-app.use('/uploads', express.static(UPLOADS_DIR));
+// Protect local uploads behind auth and prevent path traversal
+app.get('/uploads/:filename', (req, res, next) => {
+  // Deferred auth check via requireAuth defined below
+  getSessionUser(req)
+    .then(user => {
+      if (!user) {
+        res.status(401).json({ success: false, message: 'Unauthorized.', errors: ['UNAUTHORIZED_SESSION'] });
+        return;
+      }
+      const safeName = path.basename(req.params.filename);
+      const filePath = path.join(UPLOADS_DIR, safeName);
+      if (!fs.existsSync(filePath)) {
+        res.status(404).json({ success: false, message: 'File not found.' });
+        return;
+      }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-cache');
+      res.sendFile(filePath);
+    })
+    .catch(() => {
+      res.status(401).json({ success: false, message: 'Unauthorized.', errors: ['UNAUTHORIZED_SESSION'] });
+    });
+});
 
 // Middleware: Request Logger & Query Counter context setup (TASK 11 & TASK 12)
 app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -286,6 +340,70 @@ function userHasPermission(user: any, permissionKey: string): boolean {
   return aliases.some(alias => userPerms.includes(alias));
 }
 
+function isAdminUser(user: any): boolean {
+  return !!user && ['Administrator', 'Admin', 'SUPERADMIN'].includes(user.role);
+}
+
+function sanitizeUserRow(row: any, includeAdminFields: boolean): any {
+  if (!row || typeof row !== 'object') return row;
+  const { password_hash, ...rest } = row;
+  if (includeAdminFields) return rest;
+  const { failed_attempts, locked_until, permissions, ...publicFields } = rest;
+  return publicFields;
+}
+
+function sanitizeAuditValue(value: any): any {
+  if (!value || typeof value !== 'object') return value;
+  const clone: Record<string, any> = Array.isArray(value) ? [...value] : { ...value };
+  for (const secretKey of ['password_hash', 'password', 'token', 'session_token', 'jwt']) {
+    if (secretKey in clone) {
+      clone[secretKey] = '[REDACTED]';
+    }
+  }
+  return clone;
+}
+
+const LOG_TABLES = new Set(['LOGIN_LOG', 'SYSTEM_LOG', 'AUDIT_LOG']);
+const ADMIN_ONLY_WRITE_TABLES = new Set([
+  'MASTER_SLA', 'MASTER_STATUS', 'SETTINGS', 'LOGIN_LOG', 'SYSTEM_LOG', 'AUDIT_LOG',
+  'VOC_PROGRESS', 'VOC_APPROVAL', 'VOC_FEEDBACK', 'NOTIFICATION'
+]);
+const QUICK_ADD_MASTER_TABLES = new Set(['MASTER_DRIVER', 'MASTER_CUSTOMER']);
+
+function canReadTable(user: any, tableName: string): boolean {
+  if (isAdminUser(user)) return true;
+  if (tableName === 'AUDIT_LOG') return userHasPermission(user, 'view_audit_log');
+  if (tableName === 'LOGIN_LOG') return userHasPermission(user, 'view_login_history');
+  if (tableName === 'SYSTEM_LOG') return userHasPermission(user, 'view_audit_log') || userHasPermission(user, 'view_system_security');
+  if (tableName === 'SETTINGS') return userHasPermission(user, 'view_system_security');
+  if (tableName === 'VOC_HEADER' || tableName === 'VOC_PROGRESS' || tableName === 'VOC_APPROVAL' || tableName === 'VOC_FEEDBACK' || tableName === 'NOTIFICATION') {
+    return false; // Use scoped /api/voc endpoints instead
+  }
+  // Master tables (including projected MASTER_USER) may be read by authenticated users for dropdowns
+  return true;
+}
+
+function canWriteTable(user: any, tableName: string, method: 'POST' | 'PUT' | 'DELETE' | 'RESTORE'): boolean {
+  if (isAdminUser(user)) {
+    // Immutable audit/system/login logs should never be mutated via raw CRUD
+    if (LOG_TABLES.has(tableName) && (method === 'PUT' || method === 'DELETE' || method === 'RESTORE')) {
+      return false;
+    }
+    return true;
+  }
+  if (LOG_TABLES.has(tableName) || ADMIN_ONLY_WRITE_TABLES.has(tableName)) return false;
+  if (tableName === 'MASTER_USER') return userHasPermission(user, 'manage_operators');
+  if (tableName === 'MASTER_ROLE' || tableName === 'MASTER_PERMISSION') return userHasPermission(user, 'manage_rbac');
+  if (tableName === 'VOC_HEADER') {
+    if (method === 'DELETE') return userHasPermission(user, 'delete_voc');
+    return false; // Non-admins must use workflow endpoints /api/voc/...
+  }
+  if (method === 'POST' && QUICK_ADD_MASTER_TABLES.has(tableName) && userHasPermission(user, 'create_voc')) {
+    return true;
+  }
+  return userHasPermission(user, 'manage_master_data');
+}
+
 // Middleware: Role/Permission authorization check
 const requirePermission = (permission: string) => {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -310,31 +428,34 @@ const requirePermission = (permission: string) => {
    PLATFORM HEALTH MONITORING ENDPOINT
    ========================================================================== */
 
-app.get('/api/platform/health', async (req, res) => {
-  try {
-    const expressStatus = 'UP';
-    const postgresStatus = isPrismaActive() ? 'CONNECTED' : 'DISCONNECTED';
+app.get('/api/platform/health', async (_req, res) => {
+  const start = Date.now();
+  let postgresStatus = 'DISCONNECTED';
+  let latencyMs = 0;
 
-    res.json({
-      success: true,
-      message: 'Platform health monitoring statistics loaded.',
-      data: {
-        expressStatus,
-        appsScriptStatus: 'N/A (Pure PostgreSQL)',
-        googleSheetsStatus: postgresStatus,
-        averageResponseTimeMs: 12,
-        lastSuccessfulTransaction: new Date().toISOString(),
-        failedTransactionCount: 0,
-        retryCount: 0
-      }
-    });
+  try {
+    const client = getPrismaClient();
+    if (client) {
+      await client.$queryRaw`SELECT 1`;
+      postgresStatus = 'CONNECTED';
+      latencyMs = Date.now() - start;
+    }
   } catch (err: any) {
-    res.status(500).json({
-      success: false,
-      message: 'Failed to load health statistics.',
-      errors: [err.message]
-    });
+    Logger.error('[PlatformHealth] DB check failed:', err?.message || err);
   }
+
+  const healthy = postgresStatus === 'CONNECTED';
+  res.status(healthy ? 200 : 503).json({
+    success: healthy,
+    message: healthy ? 'Platform health check passed.' : 'Database connection degraded.',
+    data: {
+      expressStatus: 'UP',
+      appsScriptStatus: 'N/A (Pure PostgreSQL)',
+      googleSheetsStatus: postgresStatus,
+      averageResponseTimeMs: latencyMs,
+      lastCheckedAt: new Date().toISOString()
+    }
+  });
 });
 
 // GET /api/health - Comprehensive health check endpoint (TASK 1)
@@ -382,7 +503,7 @@ app.get('/api/health', async (req, res) => {
         status: dbStatus,
         latencyMs: dbLatency,
         provider: "postgresql",
-        error: dbError
+        error: dbError ? "Database connection error" : null
       },
       prisma: {
         status: isPrismaActive() ? "ACTIVE" : "INACTIVE",
@@ -397,22 +518,39 @@ app.get('/api/health', async (req, res) => {
    ========================================================================== */
 
 app.get('/api/database/status', requireAuth, (req, res) => {
+  const user = (req as any).user;
+  if (!isAdminUser(user) && !userHasPermission(user, 'view_system_security')) {
+    res.status(403).json({ success: false, message: 'Forbidden.', errors: ['FORBIDDEN_PERMISSION'] });
+    return;
+  }
   const isPostgresActive = isPrismaActive();
+  let dbHost = 'Not configured';
+  if (process.env.DATABASE_URL) {
+    try {
+      const parsed = new URL(process.env.DATABASE_URL);
+      dbHost = parsed.hostname || 'Configured';
+    } catch {
+      dbHost = 'Configured';
+    }
+  }
   res.json({
     success: true,
     data: {
       provider: 'PostgreSQL (Neon)',
       orm: 'Prisma ORM',
       isPostgresActive,
-      connectionStringObfuscated: process.env.DATABASE_URL
-        ? (process.env.DATABASE_URL.substring(0, Math.min(25, process.env.DATABASE_URL.length)) + '...' + (process.env.DATABASE_URL.length > 10 ? process.env.DATABASE_URL.substring(process.env.DATABASE_URL.length - 10) : ''))
-        : 'Missing DATABASE_URL'
+      host: dbHost
     }
   });
 });
 
 app.post('/api/database/migrate', requireAuth, async (req, res) => {
-  const username = (req as any).user.username;
+  const user = (req as any).user;
+  if (!isAdminUser(user)) {
+    res.status(403).json({ success: false, message: 'Forbidden. Administrator only.', errors: ['FORBIDDEN_PERMISSION'] });
+    return;
+  }
+  const username = user.username;
   try {
     const report = await MigrationService.runMigration(username);
     if (report.success) {
@@ -446,27 +584,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 
   try {
-    let user = null;
-    try {
-      user = await repos.MASTER_USER.findOne('username', username);
-      if (!user) {
-        // Check if there are no users at all in MASTER_USER
-        const allUsers = await repos.MASTER_USER.findAll();
-        if (allUsers.length === 0) {
-          console.log('[Auto-Seed] No users found in PostgreSQL database. Running auto-migration seed...');
-          await MigrationService.runMigration('system_auto_seed');
-          user = await repos.MASTER_USER.findOne('username', username);
-        }
-      }
-    } catch (dbErr: any) {
-      console.warn('[Auto-Seed] Database query failed or table does not exist. Attempting to seed...', dbErr.message);
-      try {
-        await MigrationService.runMigration('system_auto_seed');
-        user = await repos.MASTER_USER.findOne('username', username);
-      } catch (seedErr: any) {
-        console.error('[Auto-Seed] Critical failure during auto-seeding:', seedErr.message);
-      }
-    }
+    const user = await repos.MASTER_USER.findOne('username', username);
 
     if (!user) {
       res.status(401).json({ success: false, message: 'Incorrect username or password. If this is a new database, please ensure it is fully migrated and seeded.', errors: ['INVALID_CREDENTIALS'] });
@@ -650,20 +768,36 @@ app.get('/api/auth/me', async (req, res) => {
    POSTGRESQL DB CONSOLE ENDPOINTS (RAW CRUD)
    ========================================================================== */
 
-// Get all database tables list and metadata
+// Get all database tables list and metadata (Admin / Security view only)
 app.get('/api/sheets/metadata', requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (!isAdminUser(user) && !userHasPermission(user, 'view_system_security') && !userHasPermission(user, 'manage_master_data')) {
+    res.status(403).json({ success: false, message: 'Forbidden.', errors: ['FORBIDDEN_PERMISSION'] });
+    return;
+  }
   try {
-    const tableNames = Object.keys(repos);
+    const tableNames = Object.keys(repos).filter(name => name !== 'MASTER_PRIORITY');
     const metadata = [];
     
     for (const name of tableNames) {
       const repo = (repos as any)[name];
-      const rows = await repo.findAll();
-      metadata.push({
-        name,
-        rowCount: rows.length,
-        columns: rows.length > 0 ? Object.keys(rows[0]) : []
-      });
+      try {
+        const count = await repo.count();
+        const sample = await repo.findAll({ take: 1 });
+        const sampleRow = name === 'MASTER_USER' && sample[0] ? sanitizeUserRow(sample[0], isAdminUser(user)) : sample[0];
+        metadata.push({
+          name,
+          rowCount: count,
+          columns: sampleRow ? Object.keys(sampleRow) : []
+        });
+      } catch (tableErr: any) {
+        metadata.push({
+          name,
+          rowCount: 0,
+          columns: [],
+          error: tableErr.message
+        });
+      }
     }
 
     res.json({
@@ -679,6 +813,7 @@ app.get('/api/sheets/metadata', requireAuth, async (req, res) => {
 // Fetch all rows of a specific table
 app.get('/api/sheets/:tableName', requireAuth, async (req, res) => {
   const { tableName } = req.params;
+  const user = (req as any).user;
   const repo = (repos as any)[tableName];
   
   if (!repo) {
@@ -692,8 +827,19 @@ app.get('/api/sheets/:tableName', requireAuth, async (req, res) => {
     return;
   }
 
+  if (!canReadTable(user, tableName)) {
+    res.status(403).json({
+      success: false,
+      message: `Anda tidak memiliki izin membaca tabel ${tableName}.`,
+      errorCode: 'FORBIDDEN_TABLE_ACCESS',
+      timestamp: new Date().toISOString(),
+      errors: ['FORBIDDEN_TABLE_ACCESS']
+    });
+    return;
+  }
+
   try {
-    // TASK 5: Memory cache for master data tables with 60s TTL
+    // Memory cache for master data tables
     const isCacheable = masterCache.isCacheable(tableName);
     let data = null;
     if (isCacheable) {
@@ -701,10 +847,16 @@ app.get('/api/sheets/:tableName', requireAuth, async (req, res) => {
     }
 
     if (data === null) {
-      data = await repo.findAll();
+      data = await repo.findAll({ take: 1000 });
       if (isCacheable) {
         masterCache.set(tableName, data);
       }
+    }
+
+    // Strip password_hash from MASTER_USER (always) and extra fields for non-admins
+    if (tableName === 'MASTER_USER') {
+      const showAdminFields = isAdminUser(user) || userHasPermission(user, 'manage_operators');
+      data = (data || []).map((row: any) => sanitizeUserRow(row, showAdminFields));
     }
 
     Logger.info(`[Sheets] GET /api/sheets/${tableName}: Successfully fetched ${data.length} rows.`);
@@ -727,6 +879,7 @@ app.get('/api/sheets/:tableName', requireAuth, async (req, res) => {
 // Insert row into a specific table
 app.post('/api/sheets/:tableName', requireAuth, async (req, res) => {
   const { tableName } = req.params;
+  const user = (req as any).user;
   const repo = (repos as any)[tableName];
 
   if (!repo) {
@@ -740,9 +893,31 @@ app.post('/api/sheets/:tableName', requireAuth, async (req, res) => {
     return;
   }
 
+  if (!canWriteTable(user, tableName, 'POST')) {
+    res.status(403).json({
+      success: false,
+      message: `Anda tidak memiliki izin menambah data pada ${tableName}.`,
+      errorCode: 'FORBIDDEN_TABLE_WRITE',
+      timestamp: new Date().toISOString(),
+      errors: ['FORBIDDEN_TABLE_WRITE']
+    });
+    return;
+  }
+
+  // Never allow non-admins to inject password_hash/role/permissions directly on MASTER_USER
+  const payload = { ...(req.body || {}) };
+  if (tableName === 'MASTER_USER' && !isAdminUser(user)) {
+    delete payload.password_hash;
+    delete payload.permissions;
+    if (payload.role && ['Administrator', 'Admin', 'SUPERADMIN'].includes(payload.role)) {
+      res.status(403).json({ success: false, message: 'Tidak diizinkan membuat akun Administrator.', errors: ['FORBIDDEN_ROLE_ESCALATION'] });
+      return;
+    }
+  }
+
   const manualPkTables = ['MASTER_BRANCH', 'MASTER_CUSTOMER', 'MASTER_DRIVER', 'MASTER_VOC_SOURCE'];
   if (manualPkTables.includes(tableName)) {
-    const rawId = req.body.id;
+    const rawId = payload.id;
     if (rawId === undefined || rawId === null || String(rawId).trim() === '') {
       res.status(400).json({
         success: false,
@@ -780,7 +955,7 @@ app.post('/api/sheets/:tableName', requireAuth, async (req, res) => {
       return;
     }
 
-    req.body.id = cleanId;
+    payload.id = cleanId;
 
     try {
       const existing = await repo.findOne('id', cleanId);
@@ -800,29 +975,30 @@ app.post('/api/sheets/:tableName', requireAuth, async (req, res) => {
   }
 
   try {
-    const newRow = await repo.create(req.body);
+    const newRow = await repo.create(payload);
+    const responseRow = tableName === 'MASTER_USER' ? sanitizeUserRow(newRow, true) : newRow;
 
     // TASK 5: Invalidate memory cache on create
     masterCache.invalidate(tableName);
 
-    // TASK 9: Automatic Audit Log creation
+    // TASK 9: Automatic Audit Log creation (with secrets redacted)
     await PrismaService.logAudit({
-      user_id: (req as any).user.employee_id,
-      username: (req as any).user.username,
+      user_id: user.employee_id,
+      username: user.username,
       action: 'CREATE_ROW',
       module: tableName,
-      record_id: newRow.id || newRow.voc_number,
-      new_value: newRow,
+      record_id: responseRow.id || responseRow.voc_number || responseRow.employee_id,
+      new_value: sanitizeAuditValue(responseRow),
       ip_address: req.ip,
       user_agent: req.headers['user-agent']
     });
 
-    await PrismaService.logEvent((req as any).user.username, 'INSERT_ROW', tableName, `Inserted row into database table ${tableName}. ID: ${newRow.id || newRow.voc_number}`);
+    await PrismaService.logEvent(user.username, 'INSERT_ROW', tableName, `Inserted row into database table ${tableName}. ID: ${responseRow.id || responseRow.voc_number || responseRow.employee_id}`);
     
     res.status(201).json({
       success: true,
       message: `Row successfully appended to ${tableName}.`,
-      data: newRow
+      data: responseRow
     });
   } catch (err: any) {
     res.status(500).json({
@@ -838,6 +1014,7 @@ app.post('/api/sheets/:tableName', requireAuth, async (req, res) => {
 // Update cell row inside table
 app.put('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, res) => {
   const { tableName, idKey, idValue } = req.params;
+  const user = (req as any).user;
   const repo = (repos as any)[tableName];
 
   if (!repo) {
@@ -851,6 +1028,40 @@ app.put('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, res) 
     return;
   }
 
+  if (!canWriteTable(user, tableName, 'PUT')) {
+    res.status(403).json({
+      success: false,
+      message: `Anda tidak memiliki izin mengubah data pada ${tableName}.`,
+      errorCode: 'FORBIDDEN_TABLE_WRITE',
+      timestamp: new Date().toISOString(),
+      errors: ['FORBIDDEN_TABLE_WRITE']
+    });
+    return;
+  }
+
+  // Only allow mutation by official Primary Key to prevent mass updateMany across rows
+  const expectedPk = tablePKMap[tableName];
+  if (expectedPk && idKey !== expectedPk) {
+    res.status(400).json({
+      success: false,
+      message: `Pembaruan hanya diizinkan menggunakan primary key '${expectedPk}'.`,
+      errorCode: 'INVALID_PRIMARY_KEY',
+      timestamp: new Date().toISOString(),
+      errors: ['INVALID_PRIMARY_KEY']
+    });
+    return;
+  }
+
+  const payload = { ...(req.body || {}) };
+  if (tableName === 'MASTER_USER' && !isAdminUser(user)) {
+    delete payload.password_hash;
+    delete payload.permissions;
+    if (payload.role && ['Administrator', 'Admin', 'SUPERADMIN'].includes(payload.role)) {
+      res.status(403).json({ success: false, message: 'Tidak diizinkan mengubah role ke Administrator.', errors: ['FORBIDDEN_ROLE_ESCALATION'] });
+      return;
+    }
+  }
+
   try {
     // TASK 9: Retrieve old value for comparative audit log
     let oldValue = null;
@@ -860,7 +1071,7 @@ app.put('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, res) 
       // ignore
     }
 
-    const updated = await repo.update(idKey, idValue, req.body);
+    const updated = await repo.update(idKey, idValue, payload);
     if (!updated) {
       res.status(404).json({
         success: false,
@@ -872,28 +1083,30 @@ app.put('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, res) 
       return;
     }
 
+    const responseRow = tableName === 'MASTER_USER' ? sanitizeUserRow(updated, true) : updated;
+
     // TASK 5: Invalidate memory cache on edit
     masterCache.invalidate(tableName);
 
-    // TASK 9: Audit Log
+    // TASK 9: Audit Log (secrets redacted)
     await PrismaService.logAudit({
-      user_id: (req as any).user.employee_id,
-      username: (req as any).user.username,
+      user_id: user.employee_id,
+      username: user.username,
       action: 'UPDATE_ROW',
       module: tableName,
       record_id: idValue,
-      old_value: oldValue,
-      new_value: updated,
+      old_value: sanitizeAuditValue(oldValue),
+      new_value: sanitizeAuditValue(responseRow),
       ip_address: req.ip,
       user_agent: req.headers['user-agent']
     });
 
-    await PrismaService.logEvent((req as any).user.username, 'UPDATE_ROW', tableName, `Updated row in database table ${tableName}. ${idKey}: ${idValue}`);
+    await PrismaService.logEvent(user.username, 'UPDATE_ROW', tableName, `Updated row in database table ${tableName}. ${idKey}: ${idValue}`);
     
     res.json({
       success: true,
       message: `Successfully updated row in ${tableName}.`,
-      data: updated
+      data: responseRow
     });
   } catch (err: any) {
     res.status(500).json({
@@ -909,6 +1122,7 @@ app.put('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, res) 
 // Delete row from table (Soft Delete)
 app.delete('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, res) => {
   const { tableName, idKey, idValue } = req.params;
+  const user = (req as any).user;
   const repo = (repos as any)[tableName];
 
   if (!repo) {
@@ -922,6 +1136,29 @@ app.delete('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, re
     return;
   }
 
+  if (!canWriteTable(user, tableName, 'DELETE')) {
+    res.status(403).json({
+      success: false,
+      message: `Anda tidak memiliki izin menghapus data pada ${tableName}.`,
+      errorCode: 'FORBIDDEN_TABLE_DELETE',
+      timestamp: new Date().toISOString(),
+      errors: ['FORBIDDEN_TABLE_DELETE']
+    });
+    return;
+  }
+
+  const expectedPk = tablePKMap[tableName];
+  if (expectedPk && idKey !== expectedPk) {
+    res.status(400).json({
+      success: false,
+      message: `Penghapusan hanya diizinkan menggunakan primary key '${expectedPk}'.`,
+      errorCode: 'INVALID_PRIMARY_KEY',
+      timestamp: new Date().toISOString(),
+      errors: ['INVALID_PRIMARY_KEY']
+    });
+    return;
+  }
+
   try {
     // TASK 9: Retrieve old value for audit logging
     let oldValue = null;
@@ -931,7 +1168,7 @@ app.delete('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, re
       // ignore
     }
 
-    const isPermanent = req.query.permanent === 'true' || req.query.permanent === '1';
+    const isPermanent = (req.query.permanent === 'true' || req.query.permanent === '1') && isAdminUser(user);
     let success = false;
 
     if (isPermanent && typeof repo.hardDelete === 'function') {
@@ -969,19 +1206,19 @@ app.delete('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, re
     // TASK 5: Invalidate memory cache on delete
     masterCache.invalidate(tableName);
 
-    // TASK 9: Audit Log
+    // TASK 9: Audit Log (secrets redacted)
     await PrismaService.logAudit({
-      user_id: (req as any).user.employee_id,
-      username: (req as any).user.username,
+      user_id: user.employee_id,
+      username: user.username,
       action: 'DELETE_ROW',
       module: tableName,
       record_id: idValue,
-      old_value: oldValue,
+      old_value: sanitizeAuditValue(oldValue),
       ip_address: req.ip,
       user_agent: req.headers['user-agent']
     });
 
-    await PrismaService.logEvent((req as any).user.username, 'DELETE_ROW', tableName, `Deleted row from database table ${tableName}. ${idKey}: ${idValue}`);
+    await PrismaService.logEvent(user.username, 'DELETE_ROW', tableName, `Deleted row from database table ${tableName}. ${idKey}: ${idValue}`);
     
     res.json({ 
       success: true, 
@@ -1002,6 +1239,7 @@ app.delete('/api/sheets/:tableName/:idKey/:idValue', requireAuth, async (req, re
 // Soft Delete Recovery (TASK 13)
 app.post('/api/sheets/:tableName/:idKey/:idValue/restore', requireAuth, async (req, res) => {
   const { tableName, idKey, idValue } = req.params;
+  const user = (req as any).user;
   const repo = (repos as any)[tableName];
 
   if (!repo) {
@@ -1011,6 +1249,29 @@ app.post('/api/sheets/:tableName/:idKey/:idValue/restore', requireAuth, async (r
       errorCode: 'TABLE_NOT_FOUND',
       timestamp: new Date().toISOString(),
       errors: ['TABLE_NOT_FOUND']
+    });
+    return;
+  }
+
+  if (!canWriteTable(user, tableName, 'RESTORE')) {
+    res.status(403).json({
+      success: false,
+      message: `Anda tidak memiliki izin memulihkan data pada ${tableName}.`,
+      errorCode: 'FORBIDDEN_TABLE_RESTORE',
+      timestamp: new Date().toISOString(),
+      errors: ['FORBIDDEN_TABLE_RESTORE']
+    });
+    return;
+  }
+
+  const expectedPk = tablePKMap[tableName];
+  if (expectedPk && idKey !== expectedPk) {
+    res.status(400).json({
+      success: false,
+      message: `Pemulihan hanya diizinkan menggunakan primary key '${expectedPk}'.`,
+      errorCode: 'INVALID_PRIMARY_KEY',
+      timestamp: new Date().toISOString(),
+      errors: ['INVALID_PRIMARY_KEY']
     });
     return;
   }
@@ -1033,8 +1294,8 @@ app.post('/api/sheets/:tableName/:idKey/:idValue/restore', requireAuth, async (r
 
     // TASK 9: Audit Log
     await PrismaService.logAudit({
-      user_id: (req as any).user.employee_id,
-      username: (req as any).user.username,
+      user_id: user.employee_id,
+      username: user.username,
       action: 'RESTORE_ROW',
       module: tableName,
       record_id: idValue,
@@ -1042,7 +1303,7 @@ app.post('/api/sheets/:tableName/:idKey/:idValue/restore', requireAuth, async (r
       user_agent: req.headers['user-agent']
     });
 
-    await PrismaService.logEvent((req as any).user.username, 'RESTORE_ROW', tableName, `Restored row in database table ${tableName}. ${idKey}: ${idValue}`);
+    await PrismaService.logEvent(user.username, 'RESTORE_ROW', tableName, `Restored row in database table ${tableName}. ${idKey}: ${idValue}`);
     
     res.json({ 
       success: true, 
@@ -1065,11 +1326,13 @@ app.post('/api/sheets/:tableName/:idKey/:idValue/restore', requireAuth, async (r
    VOC ENGINE LIFECYCLE WORKFLOWS
    ========================================================================== */
 
-// Get all VOC tickets with SLA and Health status computed on the fly (with pagination, TASK 4)
+// Get all VOC tickets with SLA and Health status computed on the fly (with capped pagination, pure read)
 app.get('/api/voc', requireAuth, async (req, res) => {
   try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 100; // Safe default limit of 100 rows to prevent unbound reads
+    const rawPage = parseInt(req.query.page as string, 10);
+    const rawLimit = parseInt(req.query.limit as string, 10);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1000) : 100;
     const skip = (page - 1) * limit;
 
     const user = (req as any).user;
@@ -1472,9 +1735,53 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
   }
 });
 
-// Get a single VOC ticket with timeline, approval logs, and feedback details
-app.get('/api/voc/:vocNumber', async (req, res) => {
+// Minimal public feedback summary (NO internal notes, timeline, approvals, driver personal info, or attachment URLs)
+app.get('/api/public/voc/:vocNumber/feedback-info', async (req, res) => {
   const { vocNumber } = req.params;
+  try {
+    const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
+    if (!ticket) {
+      res.status(404).json({ success: false, message: 'Tiket VOC tidak ditemukan.', errors: ['TICKET_NOT_FOUND'] });
+      return;
+    }
+    const feedback = await repos.VOC_FEEDBACK.findOne('voc_number', vocNumber);
+    res.json({
+      success: true,
+      message: 'Public feedback summary loaded.',
+      data: {
+        ticket: {
+          voc_number: ticket.voc_number,
+          status: ticket.status,
+          voc_type: ticket.voc_type,
+          customer: ticket.customer,
+          customer_pic: ticket.customer_pic,
+          branch: ticket.branch,
+          category: ticket.category,
+          received_date: ticket.received_date,
+          completion_date: ticket.completion_date,
+          corrective_action: ticket.corrective_action,
+          preventive_action: ticket.preventive_action,
+          solution: ticket.solution,
+          rating: ticket.rating,
+          feedback_comment: ticket.feedback_comment
+        },
+        feedback: feedback ? {
+          rating: feedback.rating,
+          comment: feedback.comment,
+          customer_pic: feedback.customer_pic,
+          submitted_at: feedback.submitted_at
+        } : null
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'Gagal memuat informasi tiket.', errors: ['PUBLIC_FEEDBACK_ERROR'] });
+  }
+});
+
+// Get a single VOC ticket with timeline, approval logs, and feedback details (AUTH REQUIRED)
+app.get('/api/voc/:vocNumber', requireAuth, async (req, res) => {
+  const { vocNumber } = req.params;
+  const sessionUser = (req as any).user;
   
   try {
     const processedTickets = await VocService.getProcessedTickets({ where: { voc_number: vocNumber } });
@@ -1484,8 +1791,7 @@ app.get('/api/voc/:vocNumber', async (req, res) => {
       return;
     }
 
-    // Optional guard: If caller has a valid session and is Operation Lead, verify ticket ownership
-    const sessionUser = await getSessionUser(req);
+    // Verify ticket ownership scope for Operation Lead
     if (sessionUser && sessionUser.role === 'Operation Lead') {
       const ticketOpLead = ticket.operation_lead ? String(ticket.operation_lead).trim().toLowerCase() : '';
       const userFullName = sessionUser.full_name ? String(sessionUser.full_name).trim().toLowerCase() : '';
@@ -1586,6 +1892,15 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
       return;
     }
 
+    const user = (req as any).user;
+    if (!userHasPermission(user, 'edit_step1') && !userHasPermission(user, 'edit_step2') && !userHasPermission(user, 'edit_step3')) {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+      }
+      res.status(403).json({ success: false, message: 'Forbidden: Anda tidak memiliki izin mengunggah lampiran.' });
+      return;
+    }
+
     const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!ticket) {
       if (req.file.path && fs.existsSync(req.file.path)) {
@@ -1594,6 +1909,8 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
       res.status(404).json({ success: false, message: `VOC Ticket ${vocNumber} tidak ditemukan.` });
       return;
     }
+
+    assertTicketScope(user, ticket);
 
     const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(req.file.mimetype)) {
@@ -1638,13 +1955,38 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
         if (req.file.path && fs.existsSync(req.file.path)) {
           try { fs.unlinkSync(req.file.path); } catch (e) {}
         }
-      } catch (blobErr) {
-        console.warn('[Upload] Vercel Blob upload failed or disabled, falling back to local storage:', blobErr);
+      } catch (blobErr: any) {
+        if (req.file.path && fs.existsSync(req.file.path)) {
+          try { fs.unlinkSync(req.file.path); } catch (e) {}
+        }
+        Logger.error('[Upload] Vercel Blob upload failed:', blobErr?.message || blobErr);
+        res.status(502).json({
+          success: false,
+          message: 'Gagal mengunggah lampiran ke storage permanen. Silakan coba lagi.'
+        });
+        return;
       }
+    } else if (process.env.VERCEL) {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+      }
+      res.status(503).json({
+        success: false,
+        message: 'Storage lampiran belum dikonfigurasi pada server.'
+      });
+      return;
     }
 
     const previousUrl = (ticket as any)[targetField];
-    if (previousUrl) {
+
+    // Update DB FIRST so previous file is never lost if DB update fails
+    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
+      [targetField]: attachmentUrl,
+      updated_at: new Date().toISOString(),
+      updated_by: username,
+    });
+
+    if (previousUrl && previousUrl !== attachmentUrl) {
       if (previousUrl.startsWith('http') && process.env.BLOB_READ_WRITE_TOKEN) {
         try {
           await del(previousUrl);
@@ -1652,18 +1994,13 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
           console.error(`Failed to delete previous Vercel Blob file:`, delErr);
         }
       } else if (previousUrl.startsWith('/uploads/')) {
-        const localPath = path.join(process.cwd(), 'public', previousUrl);
+        const safePrev = path.basename(previousUrl);
+        const localPath = path.join(UPLOADS_DIR, safePrev);
         if (fs.existsSync(localPath)) {
           try { fs.unlinkSync(localPath); } catch (e) {}
         }
       }
     }
-
-    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
-      [targetField]: attachmentUrl,
-      updated_at: new Date().toISOString(),
-      updated_by: username,
-    });
 
     await PrismaService.addTimelineRecord(
       vocNumber,
@@ -1711,6 +2048,29 @@ app.get('/api/attachments/proxy', requireAuth, async (req, res) => {
     } catch {
       res.status(400).json({ success: false, message: 'URL tidak valid.' });
       return;
+    }
+
+    // Verify the requested blob belongs to a ticket the user is allowed to access
+    const sessionUser = (req as any).user;
+    if (sessionUser && sessionUser.role === 'Operation Lead') {
+      const prisma = getPrismaClient();
+      if (prisma) {
+        const linkedTicket = await prisma.vocHeader.findFirst({
+          where: {
+            deleted_at: null,
+            OR: [
+              { attachment_url: rawUrl },
+              { attendance_doc_url: rawUrl },
+              { minutes_doc_url: rawUrl }
+            ]
+          }
+        });
+        if (!linkedTicket) {
+          res.status(403).json({ success: false, message: 'Akses lampiran ditolak.' });
+          return;
+        }
+        assertTicketScope(sessionUser, linkedTicket);
+      }
     }
 
     const result = await getBlob(pathname, { access: 'private' } as any);
@@ -1795,28 +2155,37 @@ app.post('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
   }
 
   try {
+    const user = (req as any).user;
+    if (!userHasPermission(user, 'edit_step1') && !userHasPermission(user, 'edit_step2') && !userHasPermission(user, 'edit_step3')) {
+      res.status(403).json({ success: false, message: 'Forbidden: Anda tidak memiliki izin menyimpan lampiran.' });
+      return;
+    }
+
     const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!ticket) {
       res.status(404).json({ success: false, message: `VOC Ticket ${vocNumber} not found.` });
       return;
     }
 
-    // Delete previous attachment from Vercel Blob if present
-    if (ticket.attachment_url && ticket.attachment_url.startsWith('http')) {
-      try {
-        await del(ticket.attachment_url);
-        console.log(`Successfully deleted previous Vercel Blob file: ${ticket.attachment_url}`);
-      } catch (delErr: any) {
-        console.error(`Failed to delete previous Vercel Blob file (${ticket.attachment_url}):`, delErr);
-      }
-    }
+    assertTicketScope(user, ticket);
+    const previousUrl = ticket.attachment_url;
 
-    // Update ticket in database
+    // Update ticket in database FIRST before removing previous file
     const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
       attachment_url,
       updated_at: new Date().toISOString(),
       updated_by: username,
     });
+
+    // Delete previous attachment from Vercel Blob if present
+    if (previousUrl && previousUrl !== attachment_url && previousUrl.startsWith('http') && process.env.BLOB_READ_WRITE_TOKEN) {
+      try {
+        await del(previousUrl);
+        console.log(`Successfully deleted previous Vercel Blob file: ${previousUrl}`);
+      } catch (delErr: any) {
+        console.error(`Failed to delete previous Vercel Blob file (${previousUrl}):`, delErr);
+      }
+    }
 
     // Add progress timeline entry
     await PrismaService.addTimelineRecord(
@@ -1855,13 +2224,28 @@ app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
   }
 
   try {
+    const user = (req as any).user;
+    if (!userHasPermission(user, 'edit_step1') && !userHasPermission(user, 'edit_step2') && !userHasPermission(user, 'edit_step3')) {
+      res.status(403).json({ success: false, message: 'Forbidden: Anda tidak memiliki izin menghapus lampiran.' });
+      return;
+    }
+
     const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!ticket) {
       res.status(404).json({ success: false, message: `VOC Ticket ${vocNumber} not found.` });
       return;
     }
 
+    assertTicketScope(user, ticket);
     const currentUrl = (ticket as any)[targetField];
+
+    // Update ticket in database FIRST before removing storage file
+    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
+      [targetField]: '',
+      updated_at: new Date().toISOString(),
+      updated_by: username,
+    });
+
     if (currentUrl) {
       if (currentUrl.startsWith('http') && process.env.BLOB_READ_WRITE_TOKEN) {
         try {
@@ -1871,19 +2255,13 @@ app.delete('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
           console.error(`Failed to delete Vercel Blob file (${currentUrl}):`, delErr);
         }
       } else if (currentUrl.startsWith('/uploads/')) {
-        const localPath = path.join(process.cwd(), 'public', currentUrl);
+        const safeName = path.basename(currentUrl);
+        const localPath = path.join(UPLOADS_DIR, safeName);
         if (fs.existsSync(localPath)) {
           try { fs.unlinkSync(localPath); } catch (e) {}
         }
       }
     }
-
-    // Update ticket in database to remove attachment URL
-    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
-      [targetField]: '',
-      updated_at: new Date().toISOString(),
-      updated_by: username,
-    });
 
     // Add progress timeline entry
     await PrismaService.addTimelineRecord(
@@ -1979,14 +2357,22 @@ app.post('/api/voc/:vocNumber/approve', requireAuth, requirePermission('Approve 
 });
 
 // Start Investigation workflow endpoint
-app.post('/api/voc/:vocNumber/start-investigation', requireAuth, async (req, res) => {
+app.post('/api/voc/:vocNumber/start-investigation', requireAuth, requirePermission('edit_step2'), async (req, res) => {
   const { vocNumber } = req.params;
-  const username = (req as any).user.username;
+  const user = (req as any).user;
+  const username = user.username;
 
   try {
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) {
       res.status(404).json({ success: false, message: 'VOC ticket not found.' });
+      return;
+    }
+
+    assertTicketScope(user, existing);
+    const curStatus = (existing.status || '').toUpperCase();
+    if (['DONE', 'CLOSED', 'APPROVED', 'REVIEW', 'COMPLETE', 'NEED REVIEW', 'NEED_REVIEW', 'PENDING REVIEW', 'PENDING_REVIEW', 'WAITING APPROVAL'].includes(curStatus)) {
+      res.status(400).json({ success: false, message: 'Status tiket saat ini tidak dapat dimulai ulang ke Investigasi.' });
       return;
     }
 
@@ -2001,19 +2387,27 @@ app.post('/api/voc/:vocNumber/start-investigation', requireAuth, async (req, res
     const fullTicket = (await VocService.getProcessedTicketsWithDetails({ where: { voc_number: vocNumber } }))[0];
     res.json({ success: true, message: `Investigation started for VOC ${vocNumber}.`, data: fullTicket });
   } catch (err: any) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(err.message?.startsWith('Forbidden') ? 403 : 400).json({ success: false, message: err.message });
   }
 });
 
 // Complete VOC workflow endpoint
-app.post('/api/voc/:vocNumber/complete', requireAuth, async (req, res) => {
+app.post('/api/voc/:vocNumber/complete', requireAuth, requirePermission('edit_step2'), async (req, res) => {
   const { vocNumber } = req.params;
-  const username = (req as any).user.username;
+  const user = (req as any).user;
+  const username = user.username;
 
   try {
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) {
       res.status(404).json({ success: false, message: 'VOC ticket not found.' });
+      return;
+    }
+
+    assertTicketScope(user, existing);
+    const curStatus = (existing.status || '').toUpperCase();
+    if (['DONE', 'CLOSED', 'APPROVED'].includes(curStatus)) {
+      res.status(400).json({ success: false, message: 'Tiket sudah selesai.' });
       return;
     }
 
@@ -2029,20 +2423,26 @@ app.post('/api/voc/:vocNumber/complete', requireAuth, async (req, res) => {
     const fullTicket = (await VocService.getProcessedTicketsWithDetails({ where: { voc_number: vocNumber } }))[0];
     res.json({ success: true, message: `VOC ${vocNumber} successfully marked as Complete.`, data: fullTicket });
   } catch (err: any) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(err.message?.startsWith('Forbidden') ? 403 : 400).json({ success: false, message: err.message });
   }
 });
 
-// Review VOC workflow endpoint
-app.post('/api/voc/:vocNumber/review', requireAuth, async (req, res) => {
+// Review VOC workflow endpoint (enforces same permission as /approve)
+app.post('/api/voc/:vocNumber/review', requireAuth, requirePermission('approve_reject_voc'), async (req, res) => {
   const { vocNumber } = req.params;
   const { review_notes, reviewNotes, rating, decision, comment } = req.body;
-  const username = (req as any).user.username;
+  const user = (req as any).user;
+  const username = user.username;
 
   try {
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) {
       res.status(404).json({ success: false, message: 'VOC ticket not found.' });
+      return;
+    }
+
+    if (decision !== 'Approve' && decision !== 'Return' && decision !== 'Reject' && decision !== 'Mark as Done') {
+      res.status(400).json({ success: false, message: 'Decision tidak valid. Gunakan Approve, Return, atau Reject.' });
       return;
     }
 
@@ -2054,7 +2454,7 @@ app.post('/api/voc/:vocNumber/review', requireAuth, async (req, res) => {
     const fullTicket = (await VocService.getProcessedTicketsWithDetails({ where: { voc_number: vocNumber } }))[0];
     res.json({ success: true, message: `Review decision '${dec}' processed successfully.`, data: fullTicket });
   } catch (err: any) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(err.message?.startsWith('Forbidden') ? 403 : 400).json({ success: false, message: err.message });
   }
 });
 
@@ -2063,23 +2463,48 @@ app.post('/api/voc/:vocNumber/review', requireAuth, async (req, res) => {
    PUBLIC CUSTOMER FEEDBACK GATEWAY (NO SECURITY AUTHENTICATION REQUIRED!)
    ========================================================================== */
 
-// Submit Customer Feedback on ticket
+// Explicit admin-only SLA reminder & escalation job (separated from GET reads)
+app.post('/api/sla/run-checks', requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (!isAdminUser(user)) {
+    res.status(403).json({ success: false, message: 'Forbidden. Administrator only.' });
+    return;
+  }
+  try {
+    const checked = await VocService.getProcessedTickets({ take: 1000 }, true);
+    res.json({
+      success: true,
+      message: `SLA check completed for ${checked.length} tickets.`,
+      data: { checkedCount: checked.length }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Submit Customer Feedback on ticket (strict validation + no internal ticket leak)
 app.post('/api/voc/:vocNumber/feedback', async (req, res) => {
   const { vocNumber } = req.params;
   const { customer_pic, rating, comment } = req.body;
 
-  if (!rating || !customer_pic) {
-    res.status(400).json({ success: false, message: 'Rating and Customer PIC are required.', errors: ['INVALID_INPUT'] });
+  const parsedRating = Number(rating);
+  if (!customer_pic || !String(customer_pic).trim() || !Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+    res.status(400).json({ success: false, message: 'Rating (1-5) dan Nama PIC pelanggan wajib diisi dengan benar.', errors: ['INVALID_INPUT'] });
     return;
   }
 
   try {
-    await PrismaService.submitFeedback(vocNumber, customer_pic, parseInt(rating, 10), comment);
-    const fullTicket = (await VocService.getProcessedTicketsWithDetails({ where: { voc_number: vocNumber } }))[0];
+    const updated = await PrismaService.submitFeedback(vocNumber, String(customer_pic).trim(), parsedRating, comment);
     res.json({ 
       success: true, 
       message: 'Thank you! Your feedback has been registered.',
-      data: { ticket: fullTicket }
+      data: {
+        ticket: {
+          voc_number: updated?.voc_number || vocNumber,
+          rating: parsedRating,
+          feedback_comment: String(comment || '').trim()
+        }
+      }
     });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message, errors: ['FEEDBACK_ERROR'] });
@@ -2244,8 +2669,8 @@ app.put('/api/admin/sla/:priority', requireAuth, requirePermission('Manage Users
    ENTERPRISE EXCEL BACKUP & RESTORE UPLOADER
    ========================================================================== */
 
-// Download full database as ExcelJS
-app.get('/api/reports/excel', requireAuth, async (req, res) => {
+// Download full database as ExcelJS (restricted to backup permission / Administrator)
+app.get('/api/reports/excel', requireAuth, requirePermission('restore_backup'), async (req, res) => {
   const username = (req as any).user.username;
   try {
     const workbook = await generateExcelBackup(username);
@@ -2625,55 +3050,15 @@ async function startServer() {
   Logger.info('✓ Routes Registered');
   Logger.info('✓ Authentication Ready');
 
-  // Automatically sync schema to PostgreSQL if DATABASE_URL is configured
+  // Validate DATABASE_URL host safely (no automatic db push, seed, or config overwrites on startup)
   if (process.env.DATABASE_URL) {
     try {
-      // Safely extract host from connection string without credentials
-      const match = process.env.DATABASE_URL.match(/@([^/:]+)/);
-      const host = match ? match[1] : 'unknown-host';
-      Logger.info(`[DATABASE_URL Validation] Connecting to PostgreSQL Host: ${host}`);
-    } catch (urlErr: any) {
-      Logger.warn('[DATABASE_URL Validation] Failed to parse DATABASE_URL host:', urlErr.message);
+      const parsed = new URL(process.env.DATABASE_URL);
+      Logger.info(`[DATABASE_URL Validation] Connecting to PostgreSQL Host: ${parsed.hostname || 'unknown-host'}`);
+    } catch {
+      Logger.warn('[DATABASE_URL Validation] Could not parse DATABASE_URL host.');
     }
-
-    if (process.env.VERCEL) {
-      Logger.info('[Prisma Startup] Running on Vercel. Skipping background database push and seeding (it is handled during build or lazily).');
-      isInitializing = false;
-    } else {
-      // Run schema synchronization and auto-seeding in the background so Express port binding is not blocked
-      Logger.info('[Prisma Startup] Launching database schema synchronization in background...');
-      exec('npx prisma db push --accept-data-loss', async (error, stdout, stderr) => {
-        if (error) {
-          Logger.error('[Prisma Startup] Schema synchronization failed:', error.message);
-        } else {
-          Logger.info('[Prisma Startup] Schema synchronization complete.');
-        }
-
-        // Check users and run auto-seed if needed
-        try {
-          const allUsers = await repos.MASTER_USER.findAll();
-          if (allUsers.length === 0) {
-            Logger.info('[Prisma Startup] No users found. Seeding initial database structure...');
-            await MigrationService.runMigration('system_auto_seed_startup');
-          } else {
-            Logger.info('[Prisma Startup] Database already populated with users.');
-          }
-
-          // Run master UUID conversion to short readable PREFIX-NNNN IDs
-          Logger.info('[Prisma Startup] Checking for master UUID key conversion...');
-          await MigrationService.convertUuidIdsToShortIds();
-
-          // Run operational status and role name updates
-          Logger.info('[Prisma Startup] Checking for status and role name updates...');
-          await MigrationService.runPostgresUpdates();
-        } catch (dbErr: any) {
-          Logger.error('[Prisma Startup] Failed to check users or run auto-seed:', dbErr.message);
-        } finally {
-          isInitializing = false;
-          Logger.info('[System Initialization] Ready to handle database operations.');
-        }
-      });
-    }
+    isInitializing = false;
   }
 
   if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {

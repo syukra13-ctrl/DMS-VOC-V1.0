@@ -38,7 +38,6 @@ class MemoryCache {
     'MASTER_DRIVER',
     'MASTER_CATEGORY',
     'MASTER_STATUS',
-    'MASTER_PRIORITY',
     'MASTER_SMART',
     'MASTER_ROOT_CAUSE',
     'MASTER_SOLUTION',

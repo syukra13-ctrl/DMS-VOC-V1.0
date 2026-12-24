@@ -29,15 +29,27 @@ export function getPrismaClient(): PrismaClient | null {
           store.queryCount++;
         }
 
+        const READ_ONLY_ACTIONS = new Set([
+          'findUnique',
+          'findUniqueOrThrow',
+          'findFirst',
+          'findFirstOrThrow',
+          'findMany',
+          'count',
+          'aggregate',
+          'groupBy'
+        ]);
+        const isReadOnly = READ_ONLY_ACTIONS.has(params.action);
         let attempts = 0;
-        const maxAttempts = 3; // 1 initial + 2 retries = 3 total attempts
+        const maxAttempts = isReadOnly ? 3 : 1; // Only retry idempotent read queries; never blindly retry mutations
         
         while (attempts < maxAttempts) {
+          let timeoutId: NodeJS.Timeout | undefined;
           try {
             attempts++;
             
-            // TASK 2: Database Timeout (8 seconds)
-            let timeoutId: NodeJS.Timeout | undefined;
+            // TASK 2: Database Timeout (8 seconds for reads, 15 seconds for writes)
+            const timeoutMs = isReadOnly ? 8000 : 15000;
             const queryPromise = next(params);
             const timeoutPromise = new Promise((_, reject) => {
               timeoutId = setTimeout(() => {
@@ -45,34 +57,35 @@ export function getPrismaClient(): PrismaClient | null {
                 (timeoutErr as any).isTimeout = true;
                 (timeoutErr as any).statusCode = 503;
                 reject(timeoutErr);
-              }, 8000);
+              }, timeoutMs);
             });
 
             // Run race
             const result = await Promise.race([queryPromise, timeoutPromise]);
-            if (timeoutId) clearTimeout(timeoutId);
             return result;
           } catch (err: any) {
             const isTimeout = err.isTimeout || err.message?.includes('Database timeout');
             
             if (isTimeout) {
-              Logger.warn(`[Prisma Timeout] Query timed out after 8s: ${params.model || 'raw'}.${params.action}`);
-              if (attempts < maxAttempts) {
-                Logger.warn(`[Prisma Timeout Retry] Suspected database sleep. Retrying query in 500ms... (Attempt ${attempts} of ${maxAttempts - 1})`);
+              Logger.warn(`[Prisma Timeout] Query timed out (${isReadOnly ? 'read' : 'write'}): ${params.model || 'raw'}.${params.action}`);
+              if (isReadOnly && attempts < maxAttempts) {
+                Logger.warn(`[Prisma Timeout Retry] Suspected database sleep. Retrying read query in 500ms... (Attempt ${attempts} of ${maxAttempts - 1})`);
                 await new Promise(resolve => setTimeout(resolve, 500));
               } else {
                 throw err;
               }
             } else {
-              // TASK 3: Retry Database Connection
+              // TASK 3: Retry Database Connection (read-only operations only)
               const isRetryable = 
-                err.code === 'P1001' || 
-                err.code === 'P1002' || 
-                err.message?.includes('P1001') ||
-                err.message?.includes('P1002') ||
-                err.message?.includes('ECONNRESET') || 
-                err.message?.includes('ECONNREFUSED') ||
-                err.code?.includes('ECONN');
+                isReadOnly && (
+                  err.code === 'P1001' || 
+                  err.code === 'P1002' || 
+                  err.message?.includes('P1001') ||
+                  err.message?.includes('P1002') ||
+                  err.message?.includes('ECONNRESET') || 
+                  err.message?.includes('ECONNREFUSED') ||
+                  err.code?.includes('ECONN')
+                );
 
               if (isRetryable && attempts < maxAttempts) {
                 Logger.warn(`[Prisma Connection Retry] Query failed with ${err.code || err.message}. Retrying in 300ms... (Attempt ${attempts} of ${maxAttempts - 1})`);
@@ -81,6 +94,8 @@ export function getPrismaClient(): PrismaClient | null {
                 throw err;
               }
             }
+          } finally {
+            if (timeoutId) clearTimeout(timeoutId);
           }
         }
       });

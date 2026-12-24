@@ -1,5 +1,6 @@
 import { PrismaRepository } from '../repositories/PrismaRepository.js';
 import { generateUUID } from '../db.js';
+import { getPrismaClient } from '../dbPrisma.js';
 import { Logger } from '../logger.js';
 
 // Instantiate 24 repositories for each database table using Prisma
@@ -13,7 +14,6 @@ export const repos = {
   MASTER_DRIVER: new PrismaRepository<any>('MASTER_DRIVER'),
   MASTER_COORDINATOR: new PrismaRepository<any>('MASTER_COORDINATOR'),
   MASTER_CATEGORY: new PrismaRepository<any>('MASTER_CATEGORY'),
-  MASTER_PRIORITY: new PrismaRepository<any>('MASTER_PRIORITY'),
   MASTER_SMART: new PrismaRepository<any>('MASTER_SMART'),
   MASTER_STATUS: new PrismaRepository<any>('MASTER_STATUS'),
   MASTER_SLA: new PrismaRepository<any>('MASTER_SLA'),
@@ -101,19 +101,30 @@ export class PrismaService {
     return repos.SYSTEM_LOG.create(logEntry);
   }
 
-  // 2. Sequential VOC Number Generator
-  public static async generateVocNumber(): Promise<string> {
+  // 2. Sequential VOC Number Generator (queries ALL rows including soft-deleted, no 100-row cap)
+  public static async generateVocNumber(txClient?: any): Promise<string> {
     const currentYear = new Date().getFullYear();
     const prefix = `VOC-${currentYear}-`;
-    const tickets = await repos.VOC_HEADER.findAll();
+    const prisma = txClient || getPrismaClient();
 
-    // Find all sequential tickets matching VOC-YYYY-XXXXXX format
-    const yearTickets = tickets.filter((t: any) => t.voc_number && t.voc_number.startsWith(prefix));
+    let yearTickets: { voc_number: string }[] = [];
+    if (prisma && prisma.vocHeader) {
+      yearTickets = await prisma.vocHeader.findMany({
+        where: {
+          voc_number: { startsWith: prefix }
+        },
+        select: { voc_number: true },
+        orderBy: { voc_number: 'desc' },
+        take: 100
+      });
+    } else {
+      const tickets = await repos.VOC_HEADER.findAll({ take: 10000 });
+      yearTickets = tickets.filter((t: any) => t.voc_number && t.voc_number.startsWith(prefix));
+    }
 
     let maxSeq = 0;
     yearTickets.forEach((t: any) => {
-      // Parse the suffix sequence number (e.g. 000001)
-      const parts = t.voc_number.split('-');
+      const parts = String(t.voc_number || '').split('-');
       if (parts.length === 3) {
         const seqNum = parseInt(parts[2], 10);
         if (!isNaN(seqNum) && seqNum > maxSeq) {
@@ -390,12 +401,30 @@ export class PrismaService {
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) throw new Error(`VOC Ticket ${vocNumber} not found.`);
 
-    if (['DONE', 'CLOSED'].includes((existing.status || '').toUpperCase())) {
+    if (['DONE', 'CLOSED', 'APPROVED'].includes((existing.status || '').toUpperCase())) {
       throw new Error('Tiket yang sudah Done tidak dapat diproses approval.');
     }
 
     const user = await repos.MASTER_USER.findOne('username', username);
-    const userRole = user?.role || 'Function Head';
+    if (!user || user.status !== 'ACTIVE') {
+      throw new Error('Forbidden: Akun tidak aktif atau tidak ditemukan.');
+    }
+    const reviewerRoles = [
+      'Administrator', 'Admin', 'SUPERADMIN',
+      'Function Head', 'Koordinator Area', 'Driver Coordinator',
+      'Operation Support', 'Head Of Business Operation', 'System Support', 'Driver Section Head'
+    ];
+    const hasExplicitPerms = Array.isArray(user.permissions) && user.permissions.length > 0;
+    const isAdmin = ['Administrator', 'Admin', 'SUPERADMIN'].includes(user.role);
+    const canApprove = isAdmin || (
+      hasExplicitPerms
+        ? (user.permissions.includes('approve_reject_voc') || user.permissions.includes('Approve VOC'))
+        : reviewerRoles.includes(user.role)
+    );
+    if (!canApprove) {
+      throw new Error('Forbidden: Anda tidak memiliki izin untuk melakukan persetujuan/penolakan VOC.');
+    }
+    const userRole = user.role || 'Function Head';
 
     let nextStatus = existing.status;
     let timelineActivity = '';
@@ -419,82 +448,183 @@ export class PrismaService {
       timelineActivity = 'Returned to On Progress';
     }
 
-    // Record Approval History Log
+    const nowIso = new Date().toISOString();
     const approvalRecord = {
       id: generateUUID(),
       voc_number: vocNumber,
-      request_date: new Date().toISOString(),
+      request_date: nowIso,
       requested_by: existing.operation_lead || existing.created_by || 'driver_coord',
-      approval_date: new Date().toISOString(),
+      approval_date: nowIso,
       approved_by: username,
       decision: decision === 'Mark as Done' ? 'Approve' : decision,
       comment: comment || ''
     };
-    await repos.VOC_APPROVAL.create(approvalRecord);
 
+    const isReturn = decision === 'Return' || decision === 'Reject';
     const updateFields: any = {
       status: nextStatus,
-      completion_date: (nextStatus === 'Done' || nextStatus === 'DONE') ? (existing.completion_date || new Date().toISOString()) : existing.completion_date,
+      // On Return/Reject, clear completion_date so resolution SLA resumes accurately
+      completion_date: isReturn
+        ? null
+        : ((nextStatus === 'Done' || nextStatus === 'DONE') ? (existing.completion_date || nowIso) : existing.completion_date),
       review_date,
       review_notes,
       reviewer,
-      closing_notes: (decision === 'Return' || decision === 'Reject') ? (comment || '') : existing.closing_notes,
-      updated_at: new Date().toISOString()
+      closing_notes: isReturn ? (comment || '') : existing.closing_notes,
+      updated_at: nowIso
     };
 
-    if (decision === 'Approve' && rating && !isNaN(rating) && rating >= 1 && rating <= 5) {
+    if ((decision === 'Approve' || decision === 'Mark as Done') && rating && !isNaN(rating) && rating >= 1 && rating <= 5) {
       updateFields.reviewer_rating = rating;
     }
 
-    // Update VOC ticket
-    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updateFields);
-
-    await this.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
-    await this.logEvent(username, 'VOC_APPROVAL_FLOW', 'VOC_MODULE', `Processed approval by ${userRole} for VOC ${vocNumber}. Decision: ${decision}. New Status: ${nextStatus}`);
+    const prisma = getPrismaClient();
+    let updated: any;
+    if (prisma && typeof prisma.$transaction === 'function') {
+      updated = await prisma.$transaction(async (tx: any) => {
+        await tx.vocApproval.create({ data: approvalRecord });
+        await tx.vocHeader.updateMany({ where: { voc_number: vocNumber }, data: updateFields });
+        const row = await tx.vocHeader.findFirst({ where: { voc_number: vocNumber } });
+        await tx.vocProgress.create({
+          data: {
+            id: generateUUID(),
+            voc_number: vocNumber,
+            timestamp: nowIso,
+            user: username,
+            activity: timelineActivity,
+            comment: timelineComment
+          }
+        });
+        await tx.systemLog.create({
+          data: {
+            id: generateUUID(),
+            timestamp: nowIso,
+            username,
+            action: 'VOC_APPROVAL_FLOW',
+            moduleName: 'VOC_MODULE',
+            detail: `Processed approval by ${userRole} for VOC ${vocNumber}. Decision: ${decision}. New Status: ${nextStatus}`,
+            status: 'SUCCESS',
+            ip_address: '127.0.0.1',
+            user_agent: 'Server',
+            execution_time_ms: 0,
+            success: true,
+            failure_reason: ''
+          }
+        });
+        return row;
+      });
+    } else {
+      await repos.VOC_APPROVAL.create(approvalRecord);
+      updated = await repos.VOC_HEADER.update('voc_number', vocNumber, updateFields);
+      await this.addTimelineRecord(vocNumber, username, timelineActivity, timelineComment);
+      await this.logEvent(username, 'VOC_APPROVAL_FLOW', 'VOC_MODULE', `Processed approval by ${userRole} for VOC ${vocNumber}. Decision: ${decision}. New Status: ${nextStatus}`);
+    }
 
     return { ticket: updated, approval: approvalRecord };
   }
 
-  // 10. Submit Customer Feedback
+  // 10. Submit Customer Feedback (strict rating bounds 1-5 & duplicate submission guard)
   public static async submitFeedback(
     vocNumber: string,
     customerPic: string,
     rating: number,
     comment: string
   ): Promise<any> {
+    const cleanPic = String(customerPic || '').trim();
+    if (!cleanPic || cleanPic.length > 150) {
+      throw new Error('Nama PIC pelanggan wajib diisi (maks 150 karakter).');
+    }
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      throw new Error('Rating harus berupa bilangan bulat antara 1 sampai 5.');
+    }
+    const cleanComment = String(comment || '').trim().slice(0, 2000);
+
     const existing = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
     if (!existing) throw new Error(`VOC Ticket ${vocNumber} not found.`);
 
-    if (!['DONE', 'CLOSED'].includes((existing.status || '').toUpperCase()) && existing.status !== 'Done') {
+    if (!['DONE', 'CLOSED', 'APPROVED'].includes((existing.status || '').toUpperCase())) {
       throw new Error('Tiket ini masih dalam proses penanganan, feedback belum dapat dikirim.');
     }
 
+    const existingFeedback = await repos.VOC_FEEDBACK.findOne('voc_number', vocNumber);
+    if (existingFeedback) {
+      throw new Error('Feedback untuk tiket ini sudah pernah dikirim.');
+    }
+
+    const nowIso = new Date().toISOString();
     const feedbackEntry = {
       id: generateUUID(),
       voc_number: vocNumber,
-      customer_pic: customerPic,
-      rating: rating,
-      comment: comment || '',
-      submitted_at: new Date().toISOString(),
+      customer_pic: cleanPic,
+      rating,
+      comment: cleanComment,
+      submitted_at: nowIso,
       status: 'SUBMITTED'
     };
-    await repos.VOC_FEEDBACK.create(feedbackEntry);
 
-    // Update ticket header feedback and ratings, status remains DONE
-    const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
-      rating: rating,
-      feedback_comment: comment || '',
-      completion_date: existing.completion_date || new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    });
-
-    await this.addTimelineRecord(
-      vocNumber,
-      'customer',
-      'Customer Feedback Submitted',
-      `Customer submitted feedback. Rating: ${rating}-Stars. Comment: "${comment || 'No comment'}"`
-    );
-    await this.logEvent('customer', 'SUBMIT_FEEDBACK', 'VOC_MODULE', `Customer feedback submitted for VOC ${vocNumber}. Rating: ${rating}`);
+    const prisma = getPrismaClient();
+    let updated: any;
+    if (prisma && typeof prisma.$transaction === 'function') {
+      updated = await prisma.$transaction(async (tx: any) => {
+        const dup = await tx.vocFeedback.findFirst({ where: { voc_number: vocNumber, deleted_at: null } });
+        if (dup) {
+          throw new Error('Feedback untuk tiket ini sudah pernah dikirim.');
+        }
+        await tx.vocFeedback.create({ data: feedbackEntry });
+        await tx.vocHeader.updateMany({
+          where: { voc_number: vocNumber },
+          data: {
+            rating,
+            feedback_comment: cleanComment,
+            completion_date: existing.completion_date || nowIso,
+            updated_at: nowIso
+          }
+        });
+        const row = await tx.vocHeader.findFirst({ where: { voc_number: vocNumber } });
+        await tx.vocProgress.create({
+          data: {
+            id: generateUUID(),
+            voc_number: vocNumber,
+            timestamp: nowIso,
+            user: 'customer',
+            activity: 'Customer Feedback Submitted',
+            comment: `Customer submitted feedback. Rating: ${rating}-Stars. Comment: "${cleanComment || 'No comment'}"`
+          }
+        });
+        await tx.systemLog.create({
+          data: {
+            id: generateUUID(),
+            timestamp: nowIso,
+            username: 'customer',
+            action: 'SUBMIT_FEEDBACK',
+            moduleName: 'VOC_MODULE',
+            detail: `Customer feedback submitted for VOC ${vocNumber}. Rating: ${rating}`,
+            status: 'SUCCESS',
+            ip_address: '127.0.0.1',
+            user_agent: 'Server',
+            execution_time_ms: 0,
+            success: true,
+            failure_reason: ''
+          }
+        });
+        return row;
+      });
+    } else {
+      await repos.VOC_FEEDBACK.create(feedbackEntry);
+      updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
+        rating,
+        feedback_comment: cleanComment,
+        completion_date: existing.completion_date || nowIso,
+        updated_at: nowIso
+      });
+      await this.addTimelineRecord(
+        vocNumber,
+        'customer',
+        'Customer Feedback Submitted',
+        `Customer submitted feedback. Rating: ${rating}-Stars. Comment: "${cleanComment || 'No comment'}"`
+      );
+      await this.logEvent('customer', 'SUBMIT_FEEDBACK', 'VOC_MODULE', `Customer feedback submitted for VOC ${vocNumber}. Rating: ${rating}`);
+    }
 
     return updated;
   }
