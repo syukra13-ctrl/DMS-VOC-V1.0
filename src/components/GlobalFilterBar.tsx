@@ -146,6 +146,7 @@ export default function GlobalFilterBar({
             className="px-2.5 py-1.5 bg-slate-50/60 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer min-w-[115px]"
           >
             <option value="ALL">Semua Status</option>
+            <option value="OVER_SLA">Terlambat (Over SLA)</option>
             {dropdownOptions.statuses.map(s => (
               <option key={s} value={s}>{translateStatus(s)}</option>
             ))}

@@ -546,7 +546,7 @@ export default function Dashboard({
     } else if (statusFilterValue === 'OVER_SLA') {
       setFilters(prev => ({
         ...prev,
-        status: 'ALL',
+        status: 'OVER_SLA',
         vocType: vocTypeFilterValue || prev.vocType
       })); 
     } else {

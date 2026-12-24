@@ -472,6 +472,37 @@ export default function App() {
             t.non_complaint_status_action === 'Menunggu Tindak Lanjut' ||
             (s !== 'DONE' && s !== 'CLOSED' && s !== 'APPROVED' && (t.voc_type === 'Kritik' || t.voc_type === 'Saran'));
           if (!isPending) return false;
+        } else if (targetS === 'OVER_SLA') {
+          const isOverSla =
+            t.responseSLAStatus === 'OVER_SLA' ||
+            t.resolutionSLAStatus === 'OVER_SLA';
+          if (!isOverSla) return false;
+        } else if (targetS === 'OPEN') {
+          if (s !== 'OPEN' && s !== 'NEW') return false;
+        } else if (targetS === 'ON PROGRESS' || targetS === 'ON_PROGRESS') {
+          if (
+            s !== 'ON PROGRESS' &&
+            s !== 'ON_PROGRESS' &&
+            s !== 'UNDER INVESTIGATION' &&
+            s !== 'ACTION IN PROGRESS' &&
+            s !== 'RETURNED'
+          ) {
+            return false;
+          }
+        } else if (targetS === 'COMPLETE') {
+          if (
+            s !== 'COMPLETE' &&
+            s !== 'REVIEW' &&
+            s !== 'NEED REVIEW' &&
+            s !== 'NEED_REVIEW' &&
+            s !== 'PENDING REVIEW' &&
+            s !== 'PENDING_REVIEW' &&
+            s !== 'WAITING APPROVAL'
+          ) {
+            return false;
+          }
+        } else if (targetS === 'DONE') {
+          if (s !== 'DONE' && s !== 'CLOSED' && s !== 'APPROVED') return false;
         } else if (t.status !== globalFilters.status) {
           return false;
         }
