@@ -406,8 +406,25 @@ export class PrismaService {
     }
     const curApprovalStatus = (existing.status || '').toUpperCase();
     const isComplaintTicket = !existing.voc_type || existing.voc_type === 'Komplain';
-    if (isComplaintTicket && ['DRAFT', 'OPEN', 'NEW', ''].includes(curApprovalStatus)) {
-      throw new Error('Tiket Komplain yang masih OPEN/DRAFT tidak dapat langsung disetujui tanpa investigasi.');
+    if (isComplaintTicket) {
+      if (['DRAFT', 'OPEN', 'NEW', ''].includes(curApprovalStatus)) {
+        throw new Error('Tiket Komplain yang masih OPEN/DRAFT tidak dapat langsung disetujui tanpa investigasi.');
+      }
+      if (decision === 'Approve' || decision === 'Mark as Done') {
+        const valRes = String(existing.validation_result || 'VALID').toUpperCase();
+        if (valRes === 'VALID') {
+          const missingInv: string[] = [];
+          if (!existing.problem_id) missingInv.push('Problem ID');
+          if (!existing.smart_value) missingInv.push('SMART Value');
+          if (!existing.root_cause_category) missingInv.push('Root Cause Category');
+          if (!existing.corrective_action) missingInv.push('Corrective Action');
+          if (!existing.preventive_action) missingInv.push('Preventive Action');
+          if (!existing.solution) missingInv.push('Solution');
+          if (missingInv.length > 0) {
+            throw new Error(`Tiket Komplain belum dapat disetujui karena investigasi Step 2 belum lengkap (${missingInv.join(', ')}).`);
+          }
+        }
+      }
     }
 
     const user = await repos.MASTER_USER.findOne('username', username);

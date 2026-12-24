@@ -1234,8 +1234,23 @@ export class VocService {
     const curStep3Status = String(existing.status || '').toUpperCase();
     const isComplete = body.is_complete === true;
     const isComplaintTicket = !existing.voc_type || existing.voc_type === 'Komplain';
-    if (isComplete && isComplaintTicket && ['DRAFT', 'OPEN', 'NEW', ''].includes(curStep3Status)) {
-      throw new Error('Tiket Komplain harus melalui Step 2 (Investigasi) terlebih dahulu sebelum diajukan ke Reviewer.');
+    if (isComplete && isComplaintTicket) {
+      if (['DRAFT', 'OPEN', 'NEW', ''].includes(curStep3Status)) {
+        throw new Error('Tiket Komplain harus melalui Step 2 (Investigasi) terlebih dahulu sebelum diajukan ke Reviewer.');
+      }
+      const valRes = String(existing.validation_result || 'VALID').toUpperCase();
+      if (valRes === 'VALID') {
+        const missingInv: string[] = [];
+        if (!existing.problem_id) missingInv.push('Problem ID');
+        if (!existing.smart_value) missingInv.push('SMART Value');
+        if (!existing.root_cause_category) missingInv.push('Root Cause Category');
+        if (!existing.corrective_action) missingInv.push('Corrective Action');
+        if (!existing.preventive_action) missingInv.push('Preventive Action');
+        if (!existing.solution) missingInv.push('Solution');
+        if (missingInv.length > 0) {
+          throw new Error(`Investigasi Step 2 belum lengkap (${missingInv.join(', ')}). Lengkapi Step 2 terlebih dahulu sebelum mengajukan ke Reviewer.`);
+        }
+      }
     }
 
     // A. Validate if completing

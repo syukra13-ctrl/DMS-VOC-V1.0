@@ -28,12 +28,17 @@ export default function CustomerFeedback({ vocNumber, onShowToast }: CustomerFee
         const data = json.success ? json.data : json;
         setTicket(data.ticket);
         
-        // If feedback already submitted, set submitted state and data
+        // If feedback already submitted (or legacy/imported ticket already has a rating), lock the form
         if (data.feedback) {
           setIsSubmitted(true);
           setRating(data.feedback.rating);
           setComment(data.feedback.comment || data.ticket?.feedback_comment || '');
           setPicName(data.feedback.customer_pic || data.ticket?.customer_pic || '');
+        } else if (data.ticket?.rating != null) {
+          setIsSubmitted(true);
+          setRating(Number(data.ticket.rating));
+          setComment(data.ticket.feedback_comment || '');
+          setPicName(data.ticket.customer_pic || '');
         }
       } else {
         onShowToast('Invalid Feedback URL reference', 'error');

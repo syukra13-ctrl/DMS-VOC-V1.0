@@ -2840,7 +2840,8 @@ function normalizeArea(areaInput?: string, fallbackArea: string = 'Central'): st
 }
 
 // Bulk Import System Users
-app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('Manage Users'), async (req, res) => {
+app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('manage_operators'), async (req, res) => {
+  const caller = (req as any).user;
   const { users } = req.body;
   if (!Array.isArray(users) || users.length === 0) {
     res.status(400).json({ success: false, message: 'Data user tidak boleh kosong.', errors: ['INVALID_INPUT'] });
@@ -2848,7 +2849,7 @@ app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('Manage 
   }
 
   try {
-    const existingUsers = await repos.MASTER_USER.findAll();
+    const existingUsers = await repos.MASTER_USER.findAll({ take: 1000 });
     const existingUsernames = new Set(existingUsers.map((u: any) => String(u.username || '').toLowerCase().trim()));
     const existingEmpIds = new Set(existingUsers.map((u: any) => String(u.employee_id || '').toUpperCase().trim()));
 
@@ -2884,6 +2885,12 @@ app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('Manage 
       if (existingUsernames.has(rawUsername.toLowerCase())) {
         failedCount++;
         errors.push({ username: rawUsername, message: 'Username sudah terdaftar dalam sistem.' });
+        continue;
+      }
+
+      if (!isAdminUser(caller) && ['Administrator', 'Admin', 'SUPERADMIN'].includes(rawRole)) {
+        failedCount++;
+        errors.push({ username: rawUsername, message: 'Forbidden: Hanya Administrator yang dapat mengimpor akun Administrator.' });
         continue;
       }
 
@@ -3046,8 +3053,13 @@ app.put('/api/admin/users/:username', requireAuth, requirePermission('manage_ope
         return;
       }
       if (permissions !== undefined && !userHasPermission(caller, 'manage_rbac')) {
-        res.status(403).json({ success: false, message: 'Forbidden: Memerlukan izin manage_rbac untuk mengubah permissions.', errors: ['FORBIDDEN_RBAC'] });
-        return;
+        const currentPerms = Array.isArray(user.permissions) ? [...user.permissions].sort() : [];
+        const incomingPerms = Array.isArray(permissions) ? [...permissions].sort() : [];
+        const permsChanged = JSON.stringify(currentPerms) !== JSON.stringify(incomingPerms);
+        if (permsChanged) {
+          res.status(403).json({ success: false, message: 'Forbidden: Memerlukan izin manage_rbac untuk mengubah permissions.', errors: ['FORBIDDEN_RBAC'] });
+          return;
+        }
       }
     }
 
@@ -3083,7 +3095,8 @@ app.put('/api/admin/users/:username', requireAuth, requirePermission('manage_ope
 });
 
 // Delete system user
-app.delete('/api/admin/users/:username', requireAuth, requirePermission('Manage Users'), async (req, res) => {
+app.delete('/api/admin/users/:username', requireAuth, requirePermission('manage_operators'), async (req, res) => {
+  const caller = (req as any).user;
   const { username } = req.params;
   
   if (username === 'admin') {
@@ -3095,6 +3108,11 @@ app.delete('/api/admin/users/:username', requireAuth, requirePermission('Manage 
     const exists = await repos.MASTER_USER.findOne('username', username);
     if (!exists) {
       res.status(404).json({ success: false, message: 'User record not found.', errors: ['USER_NOT_FOUND'] });
+      return;
+    }
+
+    if (!isAdminUser(caller) && ['Administrator', 'Admin', 'SUPERADMIN'].includes(exists.role)) {
+      res.status(403).json({ success: false, message: 'Forbidden: Hanya Administrator yang dapat menghapus akun Administrator.', errors: ['FORBIDDEN_ADMIN_TARGET'] });
       return;
     }
 
