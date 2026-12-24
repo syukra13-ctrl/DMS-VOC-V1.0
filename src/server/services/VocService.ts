@@ -326,7 +326,7 @@ export class VocService {
       let updatedFields: any = {};
       let needsDatabaseWrite = false;
 
-      if (runSlaSideEffects && isComplaint && !isDoneOrClosed(t.status)) {
+      if (runSlaSideEffects && isComplaint && !isDoneOrClosed(t.status) && !isReviewOrWaiting(t.status)) {
         // 1. ESCALATION ENGINE CHECK
         let escalationRole = slaConfig.escalation_role || 'Administrator';
         let escalationHours = slaConfig.escalation_hours || 24;
@@ -1231,8 +1231,12 @@ export class VocService {
     if (isDoneOrClosed(existing.status)) {
       throw new Error('Tiket yang sudah DONE tidak dapat diubah.');
     }
-
+    const curStep3Status = String(existing.status || '').toUpperCase();
     const isComplete = body.is_complete === true;
+    const isComplaintTicket = !existing.voc_type || existing.voc_type === 'Komplain';
+    if (isComplete && isComplaintTicket && ['DRAFT', 'OPEN', 'NEW', ''].includes(curStep3Status)) {
+      throw new Error('Tiket Komplain harus melalui Step 2 (Investigasi) terlebih dahulu sebelum diajukan ke Reviewer.');
+    }
 
     // A. Validate if completing
     if (isComplete) {

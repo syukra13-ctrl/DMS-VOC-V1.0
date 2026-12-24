@@ -404,6 +404,11 @@ export class PrismaService {
     if (['DONE', 'CLOSED', 'APPROVED'].includes((existing.status || '').toUpperCase())) {
       throw new Error('Tiket yang sudah Done tidak dapat diproses approval.');
     }
+    const curApprovalStatus = (existing.status || '').toUpperCase();
+    const isComplaintTicket = !existing.voc_type || existing.voc_type === 'Komplain';
+    if (isComplaintTicket && ['DRAFT', 'OPEN', 'NEW', ''].includes(curApprovalStatus)) {
+      throw new Error('Tiket Komplain yang masih OPEN/DRAFT tidak dapat langsung disetujui tanpa investigasi.');
+    }
 
     const user = await repos.MASTER_USER.findOne('username', username);
     if (!user || user.status !== 'ACTIVE') {
@@ -570,9 +575,9 @@ export class PrismaService {
         if (dup) {
           throw new Error('Feedback untuk tiket ini sudah pernah dikirim.');
         }
-        await tx.vocFeedback.create({ data: feedbackEntry });
-        await tx.vocHeader.updateMany({
-          where: { voc_number: vocNumber },
+        // Atomic conditional claim on VOC_HEADER.rating === null prevents concurrent duplicate submissions
+        const claim = await tx.vocHeader.updateMany({
+          where: { voc_number: vocNumber, rating: null },
           data: {
             rating,
             feedback_comment: cleanComment,
@@ -580,6 +585,10 @@ export class PrismaService {
             updated_at: nowIso
           }
         });
+        if (!claim || claim.count === 0) {
+          throw new Error('Feedback untuk tiket ini sudah pernah dikirim.');
+        }
+        await tx.vocFeedback.create({ data: feedbackEntry });
         const row = await tx.vocHeader.findFirst({ where: { voc_number: vocNumber } });
         await tx.vocProgress.create({
           data: {

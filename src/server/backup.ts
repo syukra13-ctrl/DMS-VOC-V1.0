@@ -228,19 +228,28 @@ function buildHeaderResolver(tableName: string): Map<string, string> {
   return map;
 }
 
+const ARRAY_FIELDS = new Set(['permissions', 'roles', 'users', 'read_by']);
+
 function coerceRestoreCell(field: string, rawVal: any): any {
   let val = rawVal;
   if (val && typeof val === 'object' && 'result' in val) {
     val = val.result;
   }
-  if (val === undefined || val === '') {
+  if (val === undefined || val === null) {
     return null;
   }
-  if (typeof val === 'string' && (val.startsWith('[') || val.startsWith('{'))) {
+  if (val === '') {
+    // Preserve empty string for String columns; numeric/boolean/date fields still normalize to null/false
+    if (INT_FIELDS.has(field) || DATE_FIELDS.has(field)) return null;
+    if (BOOL_FIELDS.has(field)) return false;
+    if (ARRAY_FIELDS.has(field)) return [];
+    return '';
+  }
+  if (ARRAY_FIELDS.has(field) && typeof val === 'string' && val.startsWith('[')) {
     try {
       val = JSON.parse(val);
     } catch {
-      // keep raw string
+      val = [];
     }
   }
   if (INT_FIELDS.has(field)) {
@@ -257,7 +266,6 @@ function coerceRestoreCell(field: string, rawVal: any): any {
     return isNaN(d.getTime()) ? null : d;
   }
   if (field === 'created_at' && val && !(val instanceof Date)) {
-    // AuditLog.created_at is DateTime in Prisma schema
     if (typeof val === 'string') {
       const d = new Date(val);
       if (!isNaN(d.getTime())) return val;

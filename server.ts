@@ -110,20 +110,56 @@ const upload = multer({
   }
 });
 
+const uploadRestore = multer({
+  storage,
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB max for backup restore workbooks
+    files: 1
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ext === '.xlsx' || file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+      cb(null, true);
+    } else {
+      cb(new Error('Hanya file backup .xlsx yang diizinkan.'));
+    }
+  }
+});
+
 // JSON and URL-encoded body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
-// Protect local uploads behind auth and prevent path traversal
-app.get('/uploads/:filename', (req, res, next) => {
-  // Deferred auth check via requireAuth defined below
+// Protect local uploads behind auth, ticket linkage/scope, and anti-path-traversal
+app.get('/uploads/:filename', (req, res) => {
   getSessionUser(req)
-    .then(user => {
+    .then(async user => {
       if (!user) {
         res.status(401).json({ success: false, message: 'Unauthorized.', errors: ['UNAUTHORIZED_SESSION'] });
         return;
       }
       const safeName = path.basename(req.params.filename);
+      const localUrl = `/uploads/${safeName}`;
+      if (user.role === 'Operation Lead') {
+        const prisma = getPrismaClient();
+        if (prisma) {
+          const linkedTicket = await prisma.vocHeader.findFirst({
+            where: {
+              deleted_at: null,
+              OR: [
+                { attachment_url: localUrl },
+                { attendance_doc_url: localUrl },
+                { minutes_doc_url: localUrl }
+              ]
+            }
+          });
+          if (!linkedTicket) {
+            res.status(403).json({ success: false, message: 'Akses lampiran ditolak.' });
+            return;
+          }
+          assertTicketScope(user, linkedTicket);
+        }
+      }
       const filePath = path.join(UPLOADS_DIR, safeName);
       if (!fs.existsSync(filePath)) {
         res.status(404).json({ success: false, message: 'File not found.' });
@@ -133,8 +169,9 @@ app.get('/uploads/:filename', (req, res, next) => {
       res.setHeader('Cache-Control', 'private, no-cache');
       res.sendFile(filePath);
     })
-    .catch(() => {
-      res.status(401).json({ success: false, message: 'Unauthorized.', errors: ['UNAUTHORIZED_SESSION'] });
+    .catch(err => {
+      const status = err?.message?.startsWith('Forbidden') ? 403 : 401;
+      res.status(status).json({ success: false, message: err?.message || 'Unauthorized.' });
     });
 });
 
@@ -1935,22 +1972,10 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
       try {
         const { put } = await import('@vercel/blob');
         const fileBuffer = fs.readFileSync(req.file.path);
-        let blobResult;
-        try {
-          blobResult = await put(req.file.originalname, fileBuffer, {
-            access: 'public',
-            contentType: req.file.mimetype,
-          });
-        } catch (pubErr: any) {
-          if (pubErr.message?.includes('private store') || pubErr.message?.includes('access')) {
-            blobResult = await put(req.file.originalname, fileBuffer, {
-              access: 'private',
-              contentType: req.file.mimetype,
-            });
-          } else {
-            throw pubErr;
-          }
-        }
+        const blobResult = await put(req.file.originalname, fileBuffer, {
+          access: 'private',
+          contentType: req.file.mimetype,
+        });
         attachmentUrl = blobResult.url;
         if (req.file.path && fs.existsSync(req.file.path)) {
           try { fs.unlinkSync(req.file.path); } catch (e) {}
@@ -2094,7 +2119,25 @@ app.get('/api/attachments/proxy', requireAuth, async (req, res) => {
 // File upload handler for VOC Wizard Attachments (Generating signed upload URL via Vercel Blob)
 app.post('/api/voc/:vocNumber/attachment/upload-url', requireAuth, async (req, res) => {
   const { vocNumber } = req.params;
+  const user = (req as any).user;
   try {
+    if (!userHasPermission(user, 'edit_step1') && !userHasPermission(user, 'edit_step2') && !userHasPermission(user, 'edit_step3')) {
+      res.status(403).json({ success: false, message: 'Forbidden: Anda tidak memiliki izin mengunggah lampiran.' });
+      return;
+    }
+
+    const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
+    if (!ticket) {
+      res.status(404).json({ success: false, message: `VOC Ticket ${vocNumber} tidak ditemukan.` });
+      return;
+    }
+
+    assertTicketScope(user, ticket);
+    if (['DONE', 'CLOSED', 'APPROVED'].includes(String(ticket.status || '').toUpperCase())) {
+      res.status(400).json({ success: false, message: 'Tiket yang sudah selesai tidak dapat diubah lampirannya.' });
+      return;
+    }
+
     const jsonResponse = await handleUpload({
       body: req.body,
       request: req,
@@ -2113,21 +2156,22 @@ app.post('/api/voc/:vocNumber/attachment/upload-url', requireAuth, async (req, r
         const { contentType, size } = payload;
 
         // 1. Validasi tipe file
-        const allowedContentTypes = ['application/pdf', 'image/jpeg', 'image/png'];
+        const allowedContentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
         if (!allowedContentTypes.includes(contentType)) {
-          throw new Error('Tipe file tidak diizinkan! Hanya PDF, JPG, atau PNG yang diperbolehkan.');
+          throw new Error('Tipe file tidak diizinkan! Hanya PDF, JPG, PNG, atau WEBP yang diperbolehkan.');
         }
 
-        // 2. Validasi ukuran file (maks 3MB)
-        if (size > 3 * 1024 * 1024) {
-          throw new Error('Ukuran file melebihi batas maksimal 3MB.');
+        // 2. Validasi ukuran file (maks 5MB)
+        if (size > 5 * 1024 * 1024) {
+          throw new Error('Ukuran file melebihi batas maksimal 5MB.');
         }
 
         return {
           allowedContentTypes,
+          maximumSizeInBytes: 5 * 1024 * 1024,
           tokenPayload: JSON.stringify({
             vocNumber,
-            username: (req as any).user.username,
+            username: user.username,
           }),
         };
       },
@@ -2139,7 +2183,7 @@ app.post('/api/voc/:vocNumber/attachment/upload-url', requireAuth, async (req, r
     res.json(jsonResponse);
   } catch (err: any) {
     console.error('Upload URL generation error:', err);
-    res.status(400).json({ success: false, message: err.message });
+    res.status(err?.message?.startsWith('Forbidden') ? 403 : 400).json({ success: false, message: err.message });
   }
 });
 
@@ -2410,6 +2454,11 @@ app.post('/api/voc/:vocNumber/complete', requireAuth, requirePermission('edit_st
       res.status(400).json({ success: false, message: 'Tiket sudah selesai.' });
       return;
     }
+    const isComplaintTicket = !existing.voc_type || existing.voc_type === 'Komplain';
+    if (isComplaintTicket && ['DRAFT', 'OPEN', 'NEW', ''].includes(curStatus)) {
+      res.status(400).json({ success: false, message: 'Tiket Komplain harus melalui investigasi Step 2 terlebih dahulu.' });
+      return;
+    }
 
     const updated = await repos.VOC_HEADER.update('voc_number', vocNumber, {
       status: 'COMPLETE',
@@ -2463,24 +2512,41 @@ app.post('/api/voc/:vocNumber/review', requireAuth, requirePermission('approve_r
    PUBLIC CUSTOMER FEEDBACK GATEWAY (NO SECURITY AUTHENTICATION REQUIRED!)
    ========================================================================== */
 
-// Explicit admin-only SLA reminder & escalation job (separated from GET reads)
-app.post('/api/sla/run-checks', requireAuth, async (req, res) => {
-  const user = (req as any).user;
-  if (!isAdminUser(user)) {
-    res.status(403).json({ success: false, message: 'Forbidden. Administrator only.' });
-    return;
+// Explicit SLA reminder & escalation job (supports Admin session OR Vercel Cron / CRON_SECRET, paginated across all tickets)
+async function handleRunSlaChecks(req: express.Request, res: express.Response) {
+  const cronSecret = process.env.CRON_SECRET;
+  const authHeader = req.headers.authorization || '';
+  const isCronAuthorized = !!cronSecret && authHeader === `Bearer ${cronSecret}`;
+
+  if (!isCronAuthorized) {
+    const user = await getSessionUser(req);
+    if (!user || !isAdminUser(user)) {
+      res.status(user ? 403 : 401).json({ success: false, message: user ? 'Forbidden. Administrator only.' : 'Unauthorized.' });
+      return;
+    }
   }
+
   try {
-    const checked = await VocService.getProcessedTickets({ take: 1000 }, true);
+    const pageSize = 500;
+    let skip = 0;
+    let totalChecked = 0;
+    while (true) {
+      const batch = await VocService.getProcessedTickets({ take: pageSize, skip }, true);
+      totalChecked += batch.length;
+      if (batch.length < pageSize) break;
+      skip += pageSize;
+    }
     res.json({
       success: true,
-      message: `SLA check completed for ${checked.length} tickets.`,
-      data: { checkedCount: checked.length }
+      message: `SLA check completed for ${totalChecked} tickets.`,
+      data: { checkedCount: totalChecked, ranAt: new Date().toISOString() }
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }
-});
+}
+app.post('/api/sla/run-checks', handleRunSlaChecks);
+app.get('/api/sla/run-checks', handleRunSlaChecks);
 
 // Submit Customer Feedback on ticket (strict validation + no internal ticket leak)
 app.post('/api/voc/:vocNumber/feedback', async (req, res) => {
@@ -2691,8 +2757,23 @@ app.get('/api/reports/excel', requireAuth, requirePermission('restore_backup'), 
   }
 });
 
-// Restore database from Excel Upload
-app.post('/api/reports/restore', requireAuth, requirePermission('restore_backup'), upload.single('backup_file'), async (req, res) => {
+// Restore database from Excel Upload (dedicated 50MB Multer + 413 handling)
+app.post('/api/reports/restore', requireAuth, requirePermission('restore_backup'), (req, res, next) => {
+  uploadRestore.single('backup_file')(req, res, (err: any) => {
+    if (err) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      res.status(status).json({
+        success: false,
+        message: err.code === 'LIMIT_FILE_SIZE'
+          ? 'Ukuran file backup melebihi batas maksimal 50 MB.'
+          : (err.message || 'File backup tidak valid.'),
+        errors: [err.code || 'UPLOAD_ERROR']
+      });
+      return;
+    }
+    next();
+  });
+}, async (req, res) => {
   const username = (req as any).user.username;
   if (!req.file) {
     res.status(400).json({ success: false, message: 'No backup file selected.', errors: ['NO_FILE'] });
@@ -2881,11 +2962,23 @@ app.post('/api/admin/users/bulk-import', requireAuth, requirePermission('Manage 
 });
 
 // Create new system user
-app.post('/api/admin/users', requireAuth, requirePermission('Manage Users'), async (req, res) => {
+app.post('/api/admin/users', requireAuth, requirePermission('manage_operators'), async (req, res) => {
+  const caller = (req as any).user;
   const { employee_id, username, full_name, password, role, branch, area, department, permissions } = req.body;
   if (!username || !password || !role) {
     res.status(400).json({ success: false, message: 'Username, password, and role are required.', errors: ['INVALID_INPUT'] });
     return;
+  }
+
+  if (!isAdminUser(caller)) {
+    if (['Administrator', 'Admin', 'SUPERADMIN'].includes(role)) {
+      res.status(403).json({ success: false, message: 'Forbidden: Hanya Administrator yang dapat membuat akun Administrator.', errors: ['FORBIDDEN_ROLE_ESCALATION'] });
+      return;
+    }
+    if (Array.isArray(permissions) && permissions.length > 0 && !userHasPermission(caller, 'manage_rbac')) {
+      res.status(403).json({ success: false, message: 'Forbidden: Memerlukan izin manage_rbac untuk menetapkan permissions.', errors: ['FORBIDDEN_RBAC'] });
+      return;
+    }
   }
 
   try {
@@ -2895,7 +2988,7 @@ app.post('/api/admin/users', requireAuth, requirePermission('Manage Users'), asy
       return;
     }
 
-    const allUsers = await repos.MASTER_USER.findAll();
+    const allUsers = await repos.MASTER_USER.findAll({ take: 1000 });
     const cleanArea = normalizeArea(area, 'Central');
 
     const newUser = {
@@ -2915,7 +3008,7 @@ app.post('/api/admin/users', requireAuth, requirePermission('Manage Users'), asy
 
     await repos.MASTER_USER.create(newUser);
     
-    await PrismaService.logEvent((req as any).user.username, 'CREATE_USER', 'ADMIN_MODULE', `Created new system user: ${username} with role ${role}`);
+    await PrismaService.logEvent(caller.username, 'CREATE_USER', 'ADMIN_MODULE', `Created new system user: ${username} with role ${role}`);
     res.status(201).json({
       success: true,
       message: 'User created successfully.',
@@ -2927,7 +3020,8 @@ app.post('/api/admin/users', requireAuth, requirePermission('Manage Users'), asy
 });
 
 // Edit user status or roles
-app.put('/api/admin/users/:username', requireAuth, requirePermission('Manage Users'), async (req, res) => {
+app.put('/api/admin/users/:username', requireAuth, requirePermission('manage_operators'), async (req, res) => {
+  const caller = (req as any).user;
   const { username } = req.params;
   const { full_name, role, branch, area, department, status, permissions, password } = req.body;
 
@@ -2936,6 +3030,25 @@ app.put('/api/admin/users/:username', requireAuth, requirePermission('Manage Use
     if (!user) {
       res.status(404).json({ success: false, message: 'User record not found.', errors: ['USER_NOT_FOUND'] });
       return;
+    }
+
+    if (!isAdminUser(caller)) {
+      if (['Administrator', 'Admin', 'SUPERADMIN'].includes(user.role)) {
+        res.status(403).json({ success: false, message: 'Forbidden: Tidak dapat mengubah akun Administrator.', errors: ['FORBIDDEN_ADMIN_TARGET'] });
+        return;
+      }
+      if (role && ['Administrator', 'Admin', 'SUPERADMIN'].includes(role)) {
+        res.status(403).json({ success: false, message: 'Forbidden: Tidak dapat menaikkan role ke Administrator.', errors: ['FORBIDDEN_ROLE_ESCALATION'] });
+        return;
+      }
+      if (caller.username === username && role && role !== user.role) {
+        res.status(403).json({ success: false, message: 'Forbidden: Tidak dapat mengubah role akun sendiri.', errors: ['FORBIDDEN_SELF_PROMOTION'] });
+        return;
+      }
+      if (permissions !== undefined && !userHasPermission(caller, 'manage_rbac')) {
+        res.status(403).json({ success: false, message: 'Forbidden: Memerlukan izin manage_rbac untuk mengubah permissions.', errors: ['FORBIDDEN_RBAC'] });
+        return;
+      }
     }
 
     const cleanArea = normalizeArea(area, user.area || 'Central');
@@ -2958,7 +3071,7 @@ app.put('/api/admin/users/:username', requireAuth, requirePermission('Manage Use
     masterCache.invalidate('MASTER_USER');
     masterCache.clear();
 
-    await PrismaService.logEvent((req as any).user.username, 'UPDATE_USER', 'ADMIN_MODULE', `Updated user profiles for: ${username}`);
+    await PrismaService.logEvent(caller.username, 'UPDATE_USER', 'ADMIN_MODULE', `Updated user profiles for: ${username}`);
     res.json({
       success: true,
       message: 'User updated successfully',
