@@ -1,4 +1,8 @@
+> **Cek terbaru 24 Desember 2026 ? 05f3656:** lihat [hasil recheck dan ringkasan sebelum?sesudah](2026-12-24_RECHECK_DAN_RINGKASAN_PERBAIKAN_05f3656.md). Build berhasil; masih ada tiga reproduksi masalah. Pernyataan selesai pada riwayat di bawah harus dibaca bersama hasil terbaru ini.
+
 # Audit keamanan dan fitur DMS VOC Final
+
+> **Cek ulang terbaru — commit c777f38:** enam reproduksi lama sudah tertutup pada fixture, tetapi masih ada lima kelompok masalah teruji dan temuan data/feedback yang belum selesai. Lihat [recheck lanjutan](2026-12-24_RECHECK_LANJUTAN_DMS_VOC_c777f38.md). Klaim penutupan historis di bawah harus dibaca bersama hasil terbaru ini.
 
 > **Hasil cek ulang independen commit 41dc3e1:** klaim penutupan di bawah belum berlaku menyeluruh. Ditemukan 9 kelompok masalah tersisa, termasuk restore string kosong, pemicu job SLA, transisi workflow, dan izin endpoint alternatif. Gunakan [laporan recheck terbaru](2026-12-24_RECHECK_REGRESI_DMS_VOC_41dc3e1.md) untuk status terkini. Catatan remediasi dan audit awal dipertahankan sebagai riwayat.
 

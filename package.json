@@ -1,16 +1,16 @@
 {
-  "name": "react-example",
+  "name": "dms-voc-portal",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.5.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "build": "prisma generate && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "db:push": "prisma db push",
     "start": "node dist/server.cjs",
-    "clean": "rm -rf dist server.js project_backup.zip",
+    "clean": "node -e \"const fs=require('fs'); ['dist','project_backup.zip'].forEach(p=>fs.rmSync(p,{recursive:true,force:true}));\"",
     "lint": "tsc --noEmit",
-    "zip": "powershell -Command \"Compress-Archive -Path src, docs, prisma, public, scripts, api, server.ts, package.json, package-lock.json, tsconfig.json, vite.config.ts, index.html, README.md, .env.example, .gitignore, vercel.json, metadata.json -DestinationPath project_backup.zip -Force\""
+    "zip": "powershell -Command \"Compress-Archive -Path src, docs, prisma, public, api, server.ts, package.json, package-lock.json, tsconfig.json, vite.config.ts, index.html, README.md, .env.example, .gitignore, vercel.json -DestinationPath project_backup.zip -Force\""
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

@@ -1,78 +1,60 @@
-# 4. Matriks Perbandingan Hak Akses per Peran (RBAC Matrix)
+# Matriks Hak Akses per Peran (RBAC Matrix)
+
 **Sistem Voice of Customer (VOC) — PT Duta Mitra Solusindo (DMS)**
 
-Dokumen ini memuat matriks perbandingan komprehensif seluruh hak akses (permissions), cakupan data (data scope), batasan form, dan alur kerja approval berdasarkan peran (*role*) yang aktif di dalam sistem.
+Dokumen ini mendefinisikan **22 permission key** yang diimplementasikan pada [`src/utils/rbac.ts`](../src/utils/rbac.ts) dan ditegakkan di backend [`server.ts`](../server.ts) serta [`VocService.ts`](../src/server/services/VocService.ts).
 
 ---
 
-## 📊 1. Matriks Utama Hak Akses & Permission Granular
+## 1. Kelompok Peran Operasional
 
-Keterangan simbol:
-* ✅ = **Diizinkan penuh secara default**
-* 🔶 = **Terkondisi / Terisolasi** (dibatasi oleh kepemilikan data atau assignment)
-* ❌ = **Tidak diizinkan**
-* ⚙️ = **Opsional / Konfigurabel** (dapat diaktifkan secara individual via Admin Panel)
-
-| Kategori | Modul / Fitur / Permission Key | Administrator / Super Admin | Reviewer / Section Head / Function Head | Operation Lead (OL) | Customer Care / CS Admin | Auditor / Viewer |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **A. Visibilitas Menu** | **Lihat Dashboard** (`view_dashboard`) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| | **Lihat Registri VOC** (`view_voc_registry`) | ✅ *(Semua)* | ✅ *(Semua/Area)* | 🔶 *(Khusus Tiket Sendiri)* | ✅ *(Semua/Cabang)* | ✅ *(Read-Only)* |
-| | **Lihat Laporan & Analisis** (`view_reports`) | ✅ | ✅ | ✅ | ✅ | ✅ *(Read-Only)* |
-| | **Lihat & Kelola Data Master** (`view_master_data`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| | **Akses Keamanan Sistem** (`view_system_security`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **B. Aksi Tiket VOC** | **Buat Tiket Baru** (`create_voc`) | ✅ | ⚙️ | ✅ *(Step 1)* | ✅ *(Step 1)* | ❌ |
-| | **Mode Demo Wizard** (`view_voc_wizard_demo`) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| | **Edit Step 1: Registrasi** (`edit_step1`) | ✅ | ✅ | ✅ *(Tiket Sendiri)* | ✅ *(Tiket Terkait)* | ❌ |
-| | **Edit Step 2: Investigasi & SMART** (`edit_step2`) | ✅ | ✅ | ✅ *(Investigasi Lapangan)* | ❌ | ❌ |
-| | **Edit Step 3: Tindakan & Solusi** (`edit_step3`) | ✅ | ✅ | ✅ *(Input Progress)* | ❌ | ❌ |
-| | **Persetujuan / Penolakan** (`approve_reject_voc`) | ✅ | ✅ *(Approve / Return / Reject)* | ❌ *(Self-approval dilarang)* | ❌ | ❌ |
-| | **Hapus Tiket VOC** (`delete_voc`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **C. Master Data** | **Kelola & Edit Master Data** (`manage_master_data`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **D. Administrasi Sistem** | **Kelola Akun Operator** (`manage_operators`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| | **Kelola Matriks RBAC** (`manage_rbac`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| | **Lihat Audit Log Aktivitas** (`view_audit_log`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| | **Lihat Riwayat Log Masuk** (`view_login_history`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| | **Restorasi Database Backup** (`restore_backup`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **E. Data & Laporan** | **Ekspor Laporan Excel/PDF** (`export_reports`) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| | **Impor Bulk Tiket VOC** (`import_voc_bulk`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| | **Lihat Ulasan Pelanggan** (`view_customer_feedback`) | ✅ | ✅ | ❌ | ✅ | ✅ |
-| **F. Kontrol Khusus** | **Tugaskan Tiket ke OL** (`assign_ticket_to_ol`) | ✅ | ⚙️ | ❌ *(Otomatis ter-assign ke diri sendiri)* | ⚙️ | ❌ |
+| Kelompok Peran | Daftar Role di Sistem | Cakupan Data Tiket |
+| :--- | :--- | :--- |
+| **Administrator** | `Administrator` | Global (seluruh cabang, area, master data, keamanan, backup/restore) |
+| **Reviewer / Manajemen** | `Function Head`, `Head Of Business Operation`, `Operation Support`, `System Support`, `Driver Section Head`, `Koordinator Area` | Seluruh tiket operasional sesuai pengawasan (peninjauan, approval/return, laporan, feedback) |
+| **Operation Lead** | `Operation Lead` | Terisolasi hanya pada tiket dengan `operation_lead` miliknya sendiri atau tiket yang belum ditugaskan (`""`) |
+| **Role Kustom / Default Lainnya** | Peran lain tanpa konfigurasi khusus | Read-only terbatas (`view_dashboard`, `view_voc_registry`, `view_reports`, `export_reports`) |
 
 ---
 
-## 🧭 2. Cakupan Data & Batasan Operasional (Data Scope & Behavioral Rules)
+## 2. Matriks Default 22 Permission Keys
 
-| Peran (Role) | Ruang Lingkup Data (*Data Boundary*) | Prilaku Khusus pada Form Registrasi / Wizard | Aturan Approval & Eskalasi |
-| :--- | :--- | :--- | :--- |
-| **Administrator** | **Global (Seluruh Cabang & Seluruh Area)**.<br>Tidak ada batasan filter data. | * Cabang bebas dipilih.<br>* Dapat mendelegasikan penugasan ke Operation Lead manapun.<br>* Dapat mengedit data di seluruh tahapan (Step 1–4). | * Dapat melakukan override approval langsung.<br>* Memiliki akses audit log forensik & reset password akun terkunci. |
-| **Reviewer / Section Head** | **Multi-Cabang / Area Regional**.<br>Melihat seluruh tiket di wilayah operasional yang dinaunginya. | * Default tidak membuat tiket baru, fokus pada validasi hasil investigasi.<br>* Akses peninjauan menyeluruh terhadap problem statement & corrective action. | * Pemegang otoritas **Approve** (tiket selesai), **Return** (dikembalikan ke OL untuk revisi tindakan), atau **Reject** (tiket dibatalkan). |
-| **Operation Lead (OL)** | **Terisolasi: Khusus Tiket Sendiri**.<br>Hanya melihat tiket dengan `operation_lead` = nama akun login atau tiket tanpa penugasan (`""`). | * Field **Cabang** otomatis terkunci (*disabled*) sesuai cabang akun OL.<br>* Field **Operation Lead** otomatis terisi nama OL dan terkunci.<br>* Fokus mengisi Step 2 (Investigasi SMART) & Step 3 (Tindakan, Solusi, Persentase Progres). | * **DILARANG melakukan self-approval** terhadap tiket yang ditanganinya.<br>* Begitu progres mencapai 100%, tiket otomatis beralih status ke `REVIEW` untuk dievaluasi oleh Reviewer. |
-| **Customer Care / CS Admin** | **Cabang Terdaftar / Sentral**.<br>Melihat data tiket untuk kebutuhan monitoring respon awal dan CSAT. | * Dapat mendaftarkan komplain awal dari pelanggan (Step 1).<br>* Mengisi data driver, PIC pelanggan, dan kategori komplain.<br>* Memantau survei kepuasan pelanggan bintang 1–5. | * Bertanggung jawab terhadap kepatuhan Response SLA awal (maks. 24–48 jam).<br>* Tidak terlibat dalam investigasi teknis lapangan. |
-| **Auditor / Viewer** | **Global / Read-Only**.<br>Dapat melihat seluruh cabang dan metrik kepatuhan SLA tanpa izin mutasi data. | * Tombol simpan, edit, dan hapus dinonaktifkan.<br>* Tampilan wizard bersifat *view-only* / demo mode. | * Tidak memiliki hak intervensi status tiket. |
+Keterangan: ✅ = aktif secara default, ❌ = tidak aktif secara default (dapat dikonfigurasi oleh pemilik izin `manage_rbac`).
+
+| Kategori | Permission Key | Label | Administrator | Kelompok Reviewer | Operation Lead |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **A. Visibilitas Menu** | `view_dashboard` | Lihat Dashboard | ✅ | ✅ | ✅ |
+| | `view_voc_registry` | Lihat Registri VOC | ✅ | ✅ | ✅ *(Terisolasi)* |
+| | `view_reports` | Lihat Laporan & Analisis | ✅ | ✅ | ✅ |
+| | `view_master_data` | Lihat & Kelola Data Master | ✅ | ❌ | ❌ |
+| | `view_system_security` | Akses Keamanan Sistem | ✅ | ❌ | ❌ |
+| **B. Aksi Tiket VOC** | `create_voc` | Buat Tiket VOC Baru | ✅ | ❌ | ✅ |
+| | `view_voc_wizard_demo` | Form VOC Wizard (Mode Demo) | ✅ | ❌ | ❌ |
+| | `edit_step1` | Edit Step 1 (Registrasi) | ✅ | ✅ | ✅ *(Tiket Sendiri)* |
+| | `edit_step2` | Edit Step 2 (Investigasi & Resolusi) | ✅ | ✅ | ✅ *(Tiket Sendiri)* |
+| | `edit_step3` | Edit Step 3 (Penutupan & Bimbingan) | ✅ | ✅ | ✅ *(Tiket Sendiri)* |
+| | `approve_reject_voc` | Persetujuan / Penolakan VOC | ✅ | ✅ | ❌ |
+| | `delete_voc` | Hapus Tiket VOC | ✅ | ❌ | ❌ |
+| **C. Master Data** | `manage_master_data` | Kelola & Edit Tabel Master Data | ✅ | ❌ | ❌ |
+| **D. Administrasi Sistem** | `manage_operators` | Kelola Akun Operator Sistem | ✅ | ❌ | ❌ |
+| | `manage_rbac` | Kelola Hak Akses / Matriks RBAC | ✅ | ❌ | ❌ |
+| | `view_audit_log` | Lihat Audit Log Aktivitas Sistem | ✅ | ❌ | ❌ |
+| | `view_login_history` | Lihat Riwayat Log Masuk | ✅ | ❌ | ❌ |
+| | `restore_backup` | Backup & Restorasi Database | ✅ | ❌ | ❌ |
+| **E. Data & Laporan** | `export_reports` | Ekspor Laporan Excel/PDF | ✅ | ✅ | ✅ |
+| | `import_voc_bulk` | Impor Bulk Tiket VOC | ✅ | ❌ | ❌ |
+| | `view_customer_feedback` | Lihat Ulasan Pelanggan | ✅ | ✅ | ❌ |
+| **F. Kontrol Khusus** | `assign_ticket_to_ol` | Tugaskan Tiket ke Operation Lead | ✅ | ❌ | ❌ |
 
 ---
 
-## 🔄 3. Matriks Alur Hidup Tiket VOC (Lifecycle Transition Matrix)
+## 3. Aturan Penegakan Keamanan Server-Side
 
-| Status Tiket | Penanggung Jawab (*Actor*) | Aksi yang Diperbolehkan | Syarat Transisi ke Status Berikutnya |
-| :--- | :--- | :--- | :--- |
-| **DRAFT / OPEN** | Customer Care / OL / Admin | Registrasi detail komplain, lampiran, driver, dan penugasan OL. | Validasi form Step 1 lengkap $\rightarrow$ Tiket berstatus `ON PROGRESS`. |
-| **ON PROGRESS** | Operation Lead (OL) | Investigasi SMART, input akar masalah (*root cause*), tindakan korektif, preventif, solusi pelanggan, dan update log progres. | Progres pekerjaan fisik diset ke **100%** $\rightarrow$ Tiket otomatis berstatus `REVIEW`. |
-| **REVIEW** | Reviewer / Section Head / Admin | Evaluasi mutu investigasi dan efektivitas tindakan perbaikan. | Memilih salah satu keputusan:<br>1. **Approve** $\rightarrow$ Status berubah menjadi `COMPLETE`<br>2. **Return** $\rightarrow$ Status kembali ke `ON PROGRESS` (revisi)<br>3. **Reject** $\rightarrow$ Tiket ditolak permanen |
-| **COMPLETE** | Customer Care / Pelanggan | Pengiriman link evaluasi & pengisian survei kepuasan pelanggan (*Rating* 1–5 & Feedback). | Survey terisi atau konfirmasi closing tercatat $\rightarrow$ Tiket berstatus `DONE`. |
-| **DONE** | Sistem / Administrator | Diarsipkan untuk analisis historis, audit trail, dan perhitungan SLA final. | Tiket ditutup permanen (Read-Only). |
-
----
-
-## 🔒 4. Kebijakan Keamanan & Autentikasi (Security Policies)
-
-1. **Stateless JWT Session**:
-   * Token disimpan dalam *HTTP-only cookie* (`dms_voc_token` / `session_token`).
-   * Sesi diverifikasi di setiap panggilan API backend melalui `authMiddleware`.
-2. **Brute-Force & Account Lockout**:
-   * Sistem mencatat `failed_attempts` pada model `MasterUser`.
-   * Jika terjadi **5 kali kegagalan login berturut-turut**, akun akan otomatis terkunci (`locked_until`) selama **15 menit**.
-   * Hanya **Administrator** yang berwenang membuka kunci akun secara instan melalui menu *Security & Operator Management*.
-3. **Pemisahan Otoritas (Segregation of Duties - SoD)**:
-   * Operator yang bertindak sebagai investigator (Operation Lead) tidak dapat menyetujui pekerjaannya sendiri (*four-eyes principle*).
-   * Hak akses modifikasi master data dan pemulihan backup database diisolasi ketat pada peran Administrator.
+1. **Verifikasi Token & Status Aktif:** Setiap request terautentikasi memverifikasi tanda tangan JWT dan memastikan akun berstatus `ACTIVE` pada tabel `MasterUser`.
+2. **Isolasi Cakupan Tiket (`assertTicketScope`):** Pengguna `Operation Lead` tidak dapat membaca detail (`/api/voc/:vocNumber`), mengedit wizard, mengunggah/menghapus lampiran, atau membuka berkas melalui `/api/attachments/proxy` untuk tiket milik Operation Lead lain.
+3. **Anti-Eskalasi Hak Akses:**
+   - Operator non-admin dengan izin `manage_operators` tidak dapat membuat, mengubah, mengimpor, atau menghapus akun ber-role `Administrator`.
+   - Perubahan array `permissions` (baik saat tambah, ubah, maupun bulk import) mewajibkan izin eksplisit `manage_rbac`.
+   - Operator tidak dapat mengubah role akunnya sendiri (*self-promotion protection*).
+4. **Immutabilitas Log Audit:** Tabel `AUDIT_LOG`, `LOGIN_LOG`, dan `SYSTEM_LOG` tidak dapat diubah (`PUT`), dihapus (`DELETE`), maupun dipulihkan melalui endpoint raw CRUD `/api/sheets/*`.
+5. **Penguncian Tiket Final:** Tiket berstatus `DONE` / `CLOSED` / `APPROVED` terkunci pada wizard, approval, maupun seluruh jalur unggah/ubah/hapus lampiran.

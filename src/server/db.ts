@@ -24,15 +24,16 @@ export function generateUUID(): string {
   return crypto.randomUUID();
 }
 
-// Base Google Sheets Structure Pre-population
+// Base PostgreSQL Seed Structure (Development / Initial Setup Only)
 export function getInitialDatabaseStructure() {
+  const seedPassword = process.env.SEED_DEFAULT_PASSWORD || crypto.randomBytes(12).toString('base64url');
   return {
     MASTER_USER: [
       {
         employee_id: "EMP-001",
         username: "admin",
         full_name: "Administrator System",
-        password_hash: hashPassword("admin123"),
+        password_hash: hashPassword(seedPassword),
         role: "Administrator",
         branch: "Jakarta",
         area: "Central",
@@ -51,7 +52,7 @@ export function getInitialDatabaseStructure() {
         employee_id: "EMP-002",
         username: "sec_head",
         full_name: "Section / Function Head",
-        password_hash: hashPassword("sec_head123"),
+        password_hash: hashPassword(seedPassword),
         role: "Function Head",
         branch: "Surabaya",
         area: "Timur",
@@ -69,7 +70,7 @@ export function getInitialDatabaseStructure() {
         employee_id: "EMP-003",
         username: "op_lead",
         full_name: "Operation Lead User",
-        password_hash: hashPassword("op_lead123"),
+        password_hash: hashPassword(seedPassword),
         role: "Operation Lead",
         branch: "Jakarta",
         area: "Central",
@@ -86,7 +87,7 @@ export function getInitialDatabaseStructure() {
         employee_id: "EMP-004",
         username: "driver_coord",
         full_name: "Koordinator Area User",
-        password_hash: hashPassword("driver_coord123"),
+        password_hash: hashPassword(seedPassword),
         role: "Koordinator Area",
         branch: "Jakarta",
         area: "Central",

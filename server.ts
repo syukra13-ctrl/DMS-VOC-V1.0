@@ -3,8 +3,6 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
-import crypto from 'crypto';
-import { exec, execSync } from 'child_process';
 import jwt from 'jsonwebtoken';
 import { del, get as getBlob } from '@vercel/blob';
 // @ts-ignore
@@ -47,7 +45,72 @@ if (!process.env.DATABASE_URL) {
 
 // Initialize core server variables
 export const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3005;
+
+// Security response headers middleware
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// Lightweight in-memory rate limiter for auth and public endpoints
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const now = Date.now();
+    if (hits.size > 5000) {
+      for (const [key, entry] of hits.entries()) {
+        if (entry.resetAt <= now) hits.delete(key);
+      }
+    }
+    const clientKey = req.ip || req.socket.remoteAddress || 'unknown';
+    const current = hits.get(clientKey);
+    if (!current || current.resetAt <= now) {
+      hits.set(clientKey, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    current.count += 1;
+    if (current.count > maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        success: false,
+        message: 'Terlalu banyak permintaan. Silakan coba lagi beberapa saat lagi.',
+        errors: ['RATE_LIMIT_EXCEEDED']
+      });
+      return;
+    }
+    next();
+  };
+}
+
+const loginRateLimiter = createRateLimiter(25, 15 * 60 * 1000);
+const publicFeedbackReadLimiter = createRateLimiter(60, 15 * 60 * 1000);
+const publicFeedbackSubmitLimiter = createRateLimiter(20, 15 * 60 * 1000);
+
+function isValidAttachmentUrl(urlValue: string): boolean {
+  const trimmed = String(urlValue || '').trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  if (trimmed.startsWith('/uploads/')) {
+    const name = trimmed.slice('/uploads/'.length);
+    return Boolean(name) && !name.includes('/') && !name.includes('\\') && !name.includes('..');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' && parsed.hostname.endsWith('.blob.vercel-storage.com');
+  } catch {
+    return false;
+  }
+}
 
 // Setup directories
 const UPLOADS_DIR = process.env.VERCEL
@@ -91,17 +154,8 @@ const upload = multer({
     fileSize: 5 * 1024 * 1024, // 5MB max at intake
     files: 1
   },
-  fileFilter: (req, file, cb) => {
+  fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    // Allow backup xlsx on /api/reports/restore
-    if (req.path === '/api/reports/restore') {
-      if (ext === '.xlsx' || file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
-        cb(null, true);
-      } else {
-        cb(new Error('Hanya file backup .xlsx yang diizinkan.'));
-      }
-      return;
-    }
     if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.mimetype) || !ALLOWED_UPLOAD_EXTS.has(ext)) {
       cb(new Error('Tipe file tidak diizinkan! Hanya PDF, JPG, PNG, atau WEBP.'));
       return;
@@ -587,6 +641,14 @@ app.post('/api/database/migrate', requireAuth, async (req, res) => {
     res.status(403).json({ success: false, message: 'Forbidden. Administrator only.', errors: ['FORBIDDEN_PERMISSION'] });
     return;
   }
+  if ((process.env.NODE_ENV === 'production' || process.env.VERCEL) && process.env.ALLOW_SEED_MIGRATION !== 'true') {
+    res.status(403).json({
+      success: false,
+      message: 'Seed migration is disabled in production environment.',
+      errors: ['PRODUCTION_MIGRATION_DISABLED']
+    });
+    return;
+  }
   const username = user.username;
   try {
     const report = await MigrationService.runMigration(username);
@@ -613,7 +675,7 @@ app.post('/api/database/migrate', requireAuth, async (req, res) => {
    ========================================================================== */
 
 // Handle User Login with locked account security
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) {
     res.status(400).json({ success: false, message: 'Username and password required.', errors: ['INVALID_INPUT'] });
@@ -1773,7 +1835,7 @@ app.post('/api/voc/bulk-import', requireAuth, async (req, res) => {
 });
 
 // Minimal public feedback summary (NO internal notes, timeline, approvals, driver personal info, or attachment URLs)
-app.get('/api/public/voc/:vocNumber/feedback-info', async (req, res) => {
+app.get('/api/public/voc/:vocNumber/feedback-info', publicFeedbackReadLimiter, async (req, res) => {
   const { vocNumber } = req.params;
   try {
     const ticket = await repos.VOC_HEADER.findOne('voc_number', vocNumber);
@@ -1948,6 +2010,14 @@ app.post('/api/voc/:vocNumber/attachment/direct-upload', requireAuth, upload.sin
     }
 
     assertTicketScope(user, ticket);
+
+    if (['DONE', 'CLOSED', 'APPROVED'].includes(String(ticket.status || '').toUpperCase())) {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+      }
+      res.status(400).json({ success: false, message: 'Tiket yang sudah selesai tidak dapat diubah lampirannya.' });
+      return;
+    }
 
     const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(req.file.mimetype)) {
@@ -2195,6 +2265,11 @@ app.post('/api/voc/:vocNumber/attachment', requireAuth, async (req, res) => {
 
   if (!attachment_url) {
     res.status(400).json({ success: false, message: 'Attachment URL is required.' });
+    return;
+  }
+
+  if (!isValidAttachmentUrl(attachment_url)) {
+    res.status(400).json({ success: false, message: 'URL lampiran tidak valid atau bukan dari storage yang diizinkan.' });
     return;
   }
 
@@ -2557,7 +2632,7 @@ app.post('/api/sla/run-checks', handleRunSlaChecks);
 app.get('/api/sla/run-checks', handleRunSlaChecks);
 
 // Submit Customer Feedback on ticket (strict validation + no internal ticket leak)
-app.post('/api/voc/:vocNumber/feedback', async (req, res) => {
+app.post('/api/voc/:vocNumber/feedback', publicFeedbackSubmitLimiter, async (req, res) => {
   const { vocNumber } = req.params;
   const { customer_pic, rating, comment } = req.body;
 
@@ -3144,18 +3219,23 @@ app.delete('/api/admin/users/:username', requireAuth, requirePermission('manage_
   }
 });
 
-// Fetch RBAC summary matrix for all database users
+// Fetch read-only RBAC summary matrix for all database users (Administrator / manage_rbac only)
 app.get('/api/admin/rbac-summary', requireAuth, async (req, res) => {
+  const user = (req as any).user;
+  if (!isAdminUser(user) && !userHasPermission(user, 'manage_rbac')) {
+    res.status(403).json({ success: false, message: 'Forbidden. Administrator or manage_rbac permission required.', errors: ['FORBIDDEN_PERMISSION'] });
+    return;
+  }
   try {
-    const report = await MigrationService.migrateAllUsersRbac();
+    const report = await MigrationService.getRbacSummary();
     res.json({
       success: true,
-      message: 'Fetched RBAC user migration summary report',
+      message: 'Fetched read-only RBAC user summary report',
       userCount: report.length,
       data: report
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(500).json({ success: false, message: process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message });
   }
 });
 

@@ -1,210 +1,96 @@
-# 🔄 Panduan Alur VOC & Struktur Teknis End-to-End
+# Alur VOC & Struktur Teknis End-to-End
+
 **Sistem Voice of Customer (VOC) — PT Duta Mitra Solusindo (DMS)**
-*Production-Grade Technical Architecture & Workflow Specification*
+
+Dokumen ini memetakan siklus hidup tiket VOC dari penerimaan keluhan hingga penutupan dan penilaian pelanggan, beserta lokasi file dan fungsi yang menangani setiap tahap.
 
 ---
 
-## 📑 Daftar Isi
-1. [Ringkasan Status Dokumen MD](#1-ringkasan-status-dokumen-md)
-2. [Diagram Alur Hidup Tiket VOC (Lifecycle Workflow)](#2-diagram-alur-hidup-tiket-voc-lifecycle-workflow)
-3. [Rincian Tahapan Alur Bisnis & Transisi Status](#3-rincian-tahapan-alur-bisnis--transisi-status)
-4. [Pemetaan File Kode Teknis (Code Mapping per Lapisan)](#4-pemetaan-file-kode-teknis-code-mapping-per-lapisan)
-5. [Skema Entitas Database yang Terlibat (Prisma Models)](#5-skema-entitas-database-yang-terlibat-prisma-models)
-6. [Matriks Endpoint REST API & Service Handler](#6-matriks-endpoint-rest-api--service-handler)
-
----
-
-## 1. Ringkasan Status Dokumen MD
-
-| Nama File Dokumentasi | Lokasi | Status & Kondisi Terkini |
-| :--- | :--- | :--- |
-| **`ALUR_DAN_STRUKTUR_TEKNIS_VOC.md`** | `docs/` | 🟢 **Terbaru (Aktif)** — Memetakan alur bisnis lengkap langsung ke baris kode, controller, service, dan skema database. |
-| **`ARCHITECTURE.md`** | `docs/` | 🟢 **Terupdate** — Dokumen master arsitektur sistem (Section 7 & 8 memuat ringkasan SLA dan alur sistem). |
-| **`MATRIKS_HAK_AKSES_PER_PERAN.md`** | `docs/` | 🟢 **Terbaru** — Berisi matriks RBAC granular untuk setiap peran di setiap step alur VOC. |
-| **`MATRIKS_HEALTH_SCORE.md`** | `docs/` | 🟢 **Terbaru** — Berisi algoritma perhitungan skor kesehatan tiket (Base 100%, penalti, dan bonus). |
-| **`EXCEL_EXPORT_GUIDE.md`** | `docs/` | 🟢 **Terbaru** — Panduan formatting & standar ekspor Excel eksekutif sekelas audit SAP/KPMG. |
-| **`TECH_STACK_AND_BLUEPRINT_GUIDE.md`** | `docs/` | 🟢 **Terbaru** — Blueprint arsitektur teknis dan panduan integrasi sistem. |
-| **`API_DOCUMENTATION.md`** | `docs/` | 🟡 **Legacy Reference** — Berisi spesifikasi REST API awal (perlu penyesuaian endpoint Prisma terbaru). |
-| **`USER_GUIDE.md`** | `docs/` | 🟢 **Stabil** — Panduan operasional langkah demi langkah untuk operator lapangan. |
-| **`ADMIN_GUIDE.md`** | `docs/` | 🟢 **Stabil** — Panduan konfigurasi peran, hak akses, dan administrasi database. |
-| **`CHANGELOG.md`** | `docs/` | 🟢 **Historis** — Riwayat iterasi dan catatan rilis fitur platform. |
-
----
-
-## 2. Diagram Alur Hidup Tiket VOC (Lifecycle Workflow)
+## 1. Diagram Siklus Hidup Tiket VOC
 
 ```mermaid
 flowchart TD
-    Start([Komplain Masuk: CS / WA / Email]) --> Step1[Step 1: Registrasi Tiket]
-    Step1 -->|POST /api/voc| StatusOpen[Status: OPEN / DRAFT\nNomor: VOC-YYYYMM-XXXX]
-    
-    StatusOpen --> Step2[Step 2: Investigasi SMART & Root Cause]
-    Step2 -->|PUT /api/voc/:id/step/2| StatusInvestigating[Status: ON PROGRESS / UNDER INVESTIGATION\nResponse SLA Dihentikan]
-    
-    StatusInvestigating --> Step3[Step 3: Corrective & Preventive Action]
-    Step3 -->|Update Progress 0% - 99%| StatusProgress[Status: ON PROGRESS\nCatat Riwayat VocProgress]
-    
-    Step3 -->|Progress 100%| SubmitReview[Pengajuan Review]
-    SubmitReview -->|POST /api/voc/:id/complete| StatusReview[Status: REVIEW\nMenunggu Approval Operation Head]
-    
-    StatusReview --> ReviewDecision{Keputusan Reviewer}
-    ReviewDecision -->|RETURN / Revisi| Step3Return[Status: RETURNED\nPenalti Health Score -15%]
-    Step3Return --> Step3
-    
-    ReviewDecision -->|REJECT / Ditolak| StatusReject[Status: REJECTED\nTiket Dibatalkan]
-    
-    ReviewDecision -->|APPROVE / Disetujui| StatusComplete[Status: COMPLETE\nResolution SLA Dihentikan\nGenerate Token Feedback]
-    
-    StatusComplete --> Step5[Step 5: Customer Rating & CSAT]
-    Step5 -->|POST /api/voc/:id/feedback| StatusDone[Status: DONE\nFeedback Bintang 1-5 & Komentar]
-    
-    StatusDone --> Closed([Tiket Final / Read-Only & Audit Trail])
+    Start([Laporan Masuk: WA / Email / Phone / Solcen / Visit]) --> Step1[Step 1: Registrasi Tiket]
+    Step1 -->|Simpan Draft| Draft[Status: DRAFT]
+    Draft --> Step1
+    Step1 -->|Submit Step 1 - POST /api/voc| Open[Status: OPEN\nNomor: VOC-YYYY-NNNNNN]
+
+    Open -->|Mulai Investigasi / Simpan Step 2| OnProgress[Status: ON PROGRESS\nresponse_date tercatat]
+    OnProgress -->|Validasi INVALID di Step 2| DoneInvalid[Status: DONE\nKasus Ditutup - Invalid]
+
+    OnProgress -->|Step 2 Investigasi Lengkap + Step 3 Penutupan| Review[Status: REVIEW / COMPLETE\nMenunggu Keputusan Reviewer]
+
+    Review -->|POST /api/voc/:id/approve atau /review| Decision{Keputusan Reviewer}
+    Decision -->|Return / Reject| OnProgress
+    Decision -->|Approve / Mark as Done| Done[Status: DONE\nreview_date & completion_date final\nTiket & Lampiran Terkunci]
+
+    Done -->|Link Publik Pelanggan| Feedback[Portal Customer Feedback\nPOST /api/voc/:id/feedback]
+    Feedback --> Archived([Rating 1-5 & Komentar Tercatat\nRead-Only & Audit Trail])
 ```
 
----
-
-## 3. Rincian Tahapan Alur Bisnis & Transisi Status
-
-### 🔹 Tahap 1: Registrasi Komplain (Status: `DRAFT` $\rightarrow$ `OPEN`)
-* **Aktor**: Customer Care (CS Admin), Operation Lead, atau Administrator.
-* **Tujuan**: Mencatat laporan awal keluhan atau feedback pelanggan.
-* **Data yang Diinput**:
-  * Cabang (*Branch*), Tanggal Terima (*Received Date*), Sumber Laporan (*Source*).
-  * Data Pelanggan (*Customer* & *Customer PIC*).
-  * Data Pengemudi (*Driver ID* & *Driver Name*).
-  * Tingkat Prioritas (*Priority*: `HIGH` atau `LOW` $\rightarrow$ menentukan batas jam SLA).
-  * Kategori Komplain & Rincian Keluhan (*Complaint Detail*).
-  * Penugasan Operation Lead (*Operation Lead Assignment*).
-  * Bukti Lampiran Foto/Dokumen (*Attachment Upload*).
-* **Mekanisme Teknis**:
-  * Sistem meng-generate nomor tiket unik otomatis berformat: `VOC-YYYYMM-XXXX`.
-  * Menghitung deadline *Response SLA* dan *Resolution SLA* dari tabel master `MasterSla`.
-  * Base *Health Score* diinisialisasi ke `100%`.
-
-### 🔹 Tahap 2: Investigasi & Validasi (Status: `OPEN` $\rightarrow$ `ON PROGRESS`)
-* **Aktor**: Operation Lead (yang ditugaskan) atau Administrator.
-* **Tujuan**: Memvalidasi keabsahan komplain dan menentukan akar masalah (*Root Cause*).
-* **Data yang Diinput**:
-  * Hasil Validasi (`VALID` atau `INVALID`).
-  * Koordinator Lapangan yang Ditugaskan (*Assigned Coordinator*).
-  * Pernyataan Masalah Pokok (*Problem ID / Statement*).
-  * Nilai Pilar Budaya **SMART** (*Sehat, Melayani, Ahli, Rapi, Terpercaya*).
-  * Kategori Akar Masalah (*Root Cause Category*: Proses, Human Error, Armada, Vendor, dll).
-  * Catatan Investigasi Lapangan (*Investigation Notes*).
-* **Mekanisme Teknis**:
-  * Saat pertama kali disimpan, field `response_date` dicatat $\rightarrow$ Waktu respon terkunci untuk penilaian *Response SLA*.
-  * Status tiket beralih ke `ON PROGRESS` (atau `UNDER INVESTIGATION`).
-
-### 🔹 Tahap 3: Tindakan & Pemantauan Progres (Status: `ON PROGRESS`)
-* **Aktor**: Operation Lead, Driver Coordinator, atau Administrator.
-* **Tujuan**: Merumuskan tindakan penyelesaian dan mengeksekusi perbaikan di lapangan.
-* **Data yang Diinput**:
-  * Tindakan Korektif Cepat (*Corrective Action*).
-  * Tindakan Preventif Jangka Panjang (*Preventive Action*).
-  * Solusi yang Disepakati dengan Pelanggan (*Solution*).
-  * Catatan Perkembangan Berkala (*Progress Notes*).
-  * Persentase Kemajuan Fisik (*Progress Percent*: `0% – 100%`).
-* **Mekanisme Teknis**:
-  * Setiap pembaruan catatan progres disimpan sebagai record baru pada tabel relasional `VocProgress` (merekam timestamp dan aktor).
-  * Jika progres mencapai **100%**, tiket dapat diajukan ke tahap peninjauan (*Submitted for Approval*) dan status berubah menjadi `REVIEW`.
-
-### 🔹 Tahap 4: Peninjauan & Persetujuan (Status: `REVIEW` $\rightarrow$ `COMPLETE` / `RETURNED`)
-* **Aktor**: Reviewer, Function Head, Operation Head, Driver Section Head, atau Administrator.
-* **Tujuan**: Memeriksa kelayakan dan kepatuhan tindakan sebelum tiket ditutup secara resmi.
-* **Pilihan Keputusan**:
-  1. **🟢 Approve (Disetujui)**:
-     * Status berubah menjadi `COMPLETE`.
-     * `completion_date` dicatat $\rightarrow$ Waktu resolusi terkunci untuk penilaian *Resolution SLA*.
-     * Menghitung durasi *Approval Turnaround Hours*.
-     * Token survei kepuasan dibuat untuk dikirim ke pelanggan.
-  2. **🟡 Return (Dikembalikan untuk Revisi)**:
-     * Status dikembalikan ke `RETURNED` (kembali ke Step 3).
-     * Wajib mengisi catatan revisi (*Review Notes*).
-     * *Health Score* terkena penalti **-15%**.
-  3. **🔴 Reject (Ditolak)**:
-     * Tiket dibatalkan permanen beserta alasannya.
-
-### 🔹 Tahap 5: Kepuasan Pelanggan & Penutupan (Status: `COMPLETE` $\rightarrow$ `DONE`)
-* **Aktor**: Pelanggan (via Portal Publik / Link Token) atau CS Admin.
-* **Tujuan**: Mengukur CSAT (*Customer Satisfaction*) atas penanganan VOC.
-* **Data yang Diinput**:
-  * Penilaian Bintang (*Rating*: 1 s/d 5).
-  * Komentar / Testimoni Pelanggan (*Feedback Comment*).
-* **Mekanisme Teknis**:
-  * Rating 1–2: Penalti *Health Score* **-20%**.
-  * Rating 3: Penalti *Health Score* **-10%**.
-  * Rating 4: Bonus *Health Score* **+5%**.
-  * Rating 5: Bonus *Health Score* **+10%**.
-  * Status beralih menjadi `DONE` (Final & Diarsipkan).
+> **Catatan Tiket Non-Komplain (`Pujian` / `Kritik` / `Saran`):**  
+> Tiket non-komplain ditandai `Non-SLA` pada kalkulasi SLA dan dapat langsung diselesaikan tanpa kewajiban mengisi 6 kolom investigasi teknis Step 2.
 
 ---
 
-## 4. Pemetaan File Kode Teknis (Code Mapping per Lapisan)
+## 2. Rincian Tahapan Bisnis & Transisi Status
 
-Berikut adalah daftar file fisik di dalam repositori yang menangani alur VOC secara langsung:
+### Tahap 1 — Registrasi VOC (`DRAFT` / `OPEN`)
+- **Aktor:** `Operation Lead`, `Administrator`, atau pengguna dengan izin `create_voc` / `edit_step1`.
+- **Isian Wajib (non-draft):** Cabang (`branch`), tanggal terima (`received_date`), sumber (`source`), pelanggan (`customer`), pengemudi (`driver_id`), prioritas (`LOW` / `HIGH`), kategori (wajib untuk `Komplain`), uraian keluhan (`complaint_detail`), dan `operation_lead`.
+- **Proses Server (`VocService.executeSaveStep1Transaction`):**
+  - Membentuk nomor tiket berurutan tahunan `VOC-YYYY-NNNNNN` melalui `PrismaService.generateVocNumber()` (mengecek seluruh baris termasuk soft-deleted).
+  - Menghitung `estimated_due_date` berdasarkan `MasterSla.resolution_hours` (`LOW` = 24 jam, `HIGH` = 48 jam).
+  - Mencatat entri awal pada `VocProgress` dan `SystemLog` dalam transaksi Prisma.
 
-```
-remix-dms_voc-final/
-├── prisma/
-│   └── schema.prisma                           # Definisi tabel PostgreSQL Neon (VocHeader, VocProgress, VocApproval)
-├── server.ts                                   # Express REST API endpoints, routing, middleware auth & upload
-├── src/
-│   ├── types.ts                                # TypeScript interface data VOC, SLA status, dan User roles
-│   ├── server/
-│   │   ├── services/
-│   │   │   ├── VocService.ts                   # Core Business Engine: SLA, Health Score, Auto-Number, Step Transactions
-│   │   │   ├── PrismaService.ts                # Database query repository & safe transactional handling
-│   │   │   └── MigrationService.ts             # Inisialisasi master data & auto DDL schema
-│   │   ├── cache.ts                            # In-memory caching layer untuk tabel master (TTL 60s)
-│   │   └── dbPrisma.ts                         # Prisma Client instance & retry middleware
-│   ├── components/
-│   │   ├── VOCWizard.tsx                       # Form UI 3-Step Wizard (Registrasi, Investigasi, Tindakan)
-│   │   ├── VOCRegistry.tsx                     # Tabel utama tiket, pencarian, multi-filter, dan tombol aksi
-│   │   ├── VOCDetailView.tsx                   # Modal detail tiket, riwayat progress, SLA countdown, dialog review
-│   │   ├── SlaDashboard.tsx                    # Visualisasi metrik SLA, Heatmap SMART, dan editor konfigurasi SLA
-│   │   └── AdminPanel.tsx                      # Manajemen user, pengaturan RBAC, audit log, dan backup DB
-│   └── utils/
-│       └── rbac.ts                             # Aturan hak akses berbasis role (hasPermission, RBAC_CATEGORIES)
-```
+### Tahap 2 — Investigasi, Validasi & Resolusi (`OPEN` -> `ON PROGRESS`)
+- **Aktor:** `Operation Lead` (sesuai cakupan tiket), Reviewer, atau `Administrator` dengan izin `edit_step2`.
+- **Isian Wajib (untuk `Komplain` berstatus validasi `VALID`):**
+  1. `problem_id` (Pernyataan masalah utama)
+  2. `smart_value` (`Sehat`, `Melayani`, `Ahli`, `Rapi`, atau `Terpercaya`)
+  3. `root_cause_category` (Kategori akar masalah)
+  4. `corrective_action` (Tindakan korektif)
+  5. `preventive_action` (Tindakan preventif)
+  6. `solution` (Solusi yang diberikan ke pelanggan)
+  7. `progress_notes` (Catatan progres)
+- **Proses Server (`VocService.executeSaveStep2Transaction`):**
+  - Mengisi `response_date` saat pertama kali diinvestigasi untuk mengunci perhitungan Response SLA.
+  - Jika `validation_result === 'INVALID'`, tiket dapat langsung ditutup ke status `Done`.
 
----
+### Tahap 3 — Penutupan & Pengajuan Review (`ON PROGRESS` -> `REVIEW`)
+- **Aktor:** Pengguna dengan izin `edit_step3` dalam cakupan tiket.
+- **Isian:** `closing_notes` (wajib saat submit non-draft), tanggal kesepakatan/eksekusi bimbingan (`agreement_date`, `execution_date`), serta unggahan dokumen absensi (`attendance_doc_url`) dan notulensi (`minutes_doc_url`) bila diperlukan.
+- **Proses Server (`VocService.executeSaveStep3Transaction`):**
+  - Memverifikasi kelengkapan 6 kolom investigasi Step 2 untuk tiket komplain valid sebelum status naik ke `Review`.
+  - Mencatat `completion_date` dan `submitted_for_approval_date` untuk menghentikan penghitung waktu Resolution SLA.
 
-## 5. Skema Entitas Database yang Terlibat (Prisma Models)
+### Tahap 4 — Peninjauan & Persetujuan (`REVIEW` -> `DONE` atau kembali ke `ON PROGRESS`)
+- **Aktor:** Reviewer (`Function Head`, `Head Of Business Operation`, `Operation Support`, `System Support`, `Driver Section Head`, `Koordinator Area`, atau `Administrator`) dengan izin `approve_reject_voc`.
+- **Proses Server (`PrismaService.processApproval`):**
+  - **Approve:** Mewajibkan tiket komplain berada pada status `REVIEW` dan 6 kolom investigasi lengkap. Mengubah status menjadi `Done`, mencatat `review_date`, `reviewer`, `review_notes`, opsional `reviewer_rating` (1–5), dan entri `VocApproval`.
+  - **Return / Reject:** Mengembalikan status ke `On Progress` dan mengosongkan `completion_date` agar perhitungan Resolution SLA berjalan kembali hingga revisi selesai.
+  - Seluruh penulisan header, approval, timeline, dan system log dieksekusi dalam `prisma.$transaction`.
 
-Berdasarkan file [`prisma/schema.prisma`](file:///d:/Syukra/Antigravity/remix-dms_voc-final%20(14)/prisma/schema.prisma):
-
-### 1. `VocHeader` (Tabel Transaksi Inti)
-* **Primary Key**: `voc_number` (String, format `VOC-YYYYMM-XXXX`).
-* **Informasi Step 1**: `branch`, `received_date`, `source`, `customer`, `customer_pic`, `driver_id`, `driver_name`, `priority`, `category`, `complaint_detail`, `attachment_url`, `operation_lead`, `status`, `estimated_due_date`, `voc_type`.
-* **Informasi Step 2**: `assigned_coordinator`, `problem_id`, `smart_value`, `root_cause_category`, `investigation_notes`, `validation_result`, `validation_status`.
-* **Informasi Step 3**: `corrective_action`, `preventive_action`, `solution`, `progress_notes`, `progress_status`, `progress_percent`.
-* **Informasi Step 4 & 5**: `response_date`, `completion_date`, `submitted_for_approval_date`, `review_date`, `reviewer`, `review_notes`, `closing_notes`, `rating`, `feedback_comment`.
-* **Audit & Tracking**: `created_by`, `updated_by`, `escalated`, `escalation_level`, `sent_reminders`, `created_at`, `updated_at`, `deleted_at`.
-
-### 2. `VocProgress` (Riwayat Kronologis Progres)
-* `id` (UUID PK), `voc_number` (FK ke `VocHeader`), `progress_notes`, `progress_percent`, `status`, `created_by`, `created_at`.
-
-### 3. `VocApproval` (Jejak Keputusan Reviewer)
-* `id` (UUID PK), `voc_number` (FK ke `VocHeader`), `decision` (`Approve` | `Return` | `Reject`), `notes`, `reviewer_name`, `reviewer_role`, `created_at`.
-
-### 4. `VocFeedback` (Survei CSAT Pelanggan)
-* `id` (UUID PK), `voc_number` (FK ke `VocHeader`), `rating` (Int 1–5), `comments`, `customer_pic`, `created_at`.
-
-### 5. `AuditLog` & `SystemLog`
-* Mencatat setiap mutasi data (siapa yang mengubah, modul apa, nilai sebelum dan sesudah perubahan, IP address, dan waktu eksekusi).
+### Tahap 5 — Penilaian Pelanggan Publik (`DONE`)
+- **Aktor:** Pelanggan melalui tautan `/feedback/:vocNumber` (tanpa login).
+- **Proses Server (`GET /api/public/voc/:vocNumber/feedback-info` & `POST /api/voc/:vocNumber/feedback`):**
+  - Ringkasan publik hanya mengirim data aman (nomor tiket, status, pelanggan, kategori, solusi, dan status rating) tanpa catatan internal, timeline, atau URL lampiran.
+  - Rating dibatasi bilangan bulat `1–5`, wajib menyertakan `customer_pic`, hanya dapat dikirim saat tiket sudah `DONE`, dan mencegah pengiriman ganda secara atomik (`rating: null` guard dalam transaksi).
 
 ---
 
-## 6. Matriks Endpoint REST API & Service Handler
+## 3. Pemetaan File Kode Teknis
 
-| Alur / Tahapan | Method & Endpoint | File & Fungsi Controller ([`server.ts`](file:///d:/Syukra/Antigravity/remix-dms_voc-final%20(14)/server.ts)) | Fungsi Service ([`VocService.ts`](file:///d:/Syukra/Antigravity/remix-dms_voc-final%20(14)/src/server/services/VocService.ts)) | Hak Akses (RBAC) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Daftar Registri** | `GET /api/voc` | Baris 1069 (`requireAuth`) | `VocService.getProcessedTickets()` | Seluruh User Terautentikasi (OL diisolasi) |
-| **Detail Tiket** | `GET /api/voc/:vocNumber` | Baris 1468 | `PrismaService.findUnique('VocHeader')` | Seluruh User Terautentikasi |
-| **Step 1: Registrasi** | `POST /api/voc` | Baris 1870 (`requireAuth`) | `VocService.executeSaveStep1Transaction()` | `Create VOC` / Administrator |
-| **Upload Lampiran** | `POST /api/voc/:vocNumber/attachment` | Baris 1556 / 1762 | Multer Local / Vercel Blob Adapter | User Pembuat / OL / Admin |
-| **Step 2: Investigasi**| `PUT /api/voc/:vocNumber/step/2` | Baris 1887 (`requireAuth`) | `VocService.executeSaveStep2Transaction()` | `edit_step2` / OL / Admin |
-| **Step 3: Tindakan** | `PUT /api/voc/:vocNumber/step/3` | Baris 1887 (`requireAuth`) | `VocService.executeSaveStep3Transaction()` | `edit_step3` / OL / Admin |
-| **Ajukan Review** | `POST /api/voc/:vocNumber/complete`| Baris 1955 (`requireAuth`) | Update status ke `REVIEW` | `edit_step3` / OL / Admin |
-| **Step 4: Approval** | `POST /api/voc/:vocNumber/approve` | Baris 1919 (`requireAuth`) | `VocService.executeSaveStep4Transaction()` | `Approve VOC` / Reviewer / Admin |
-| **Step 5: Feedback** | `POST /api/voc/:vocNumber/feedback`| Baris 1978 (**Public Endpoint**) | Simpan `VocFeedback` & update status `DONE` | Publik / Pelanggan / CS |
+| Lapisan | File | Tanggung Jawab Utama |
+| :--- | :--- | :--- |
+| **Schema DB** | [`prisma/schema.prisma`](../prisma/schema.prisma) | Definisi 27 model PostgreSQL dan indeks `VocHeader` |
+| **API Server** | [`server.ts`](../server.ts) | Routing Express, JWT auth, RBAC guard, rate limiter, upload/proxy lampiran, backup/restore |
+| **Service VOC** | [`src/server/services/VocService.ts`](../src/server/services/VocService.ts) | Validasi step, transaksi wizard Step 1–3, `assertTicketScope`, kalkulasi SLA, Health Score, & statistik dashboard |
+| **Service Inti** | [`src/server/services/PrismaService.ts`](../src/server/services/PrismaService.ts) | Inisialisasi 27 repository, generator nomor VOC, `processApproval`, `submitFeedback`, `logAudit`, `logEvent` |
+| **Repository** | [`src/server/repositories/PrismaRepository.ts`](../src/server/repositories/PrismaRepository.ts) | Abstraksi Prisma, allowlist kolom per tabel, koersi tipe, soft-delete, restore, & hard-delete |
+| **Backup Engine** | [`src/server/backup.ts`](../src/server/backup.ts) | Ekspor & impor workbook ExcelJS multi-sheet |
+| **UI Wizard** | [`src/components/VOCWizard.tsx`](../src/components/VOCWizard.tsx) | Form input Step 1–3, validasi UI, kompresi foto sebelum upload |
+| **UI Detail & Review** | [`src/components/VOCDetailView.tsx`](../src/components/VOCDetailView.tsx) | Detail tiket, timeline progres, pratinjau lampiran via proxy, form approval |
+| **UI Registry** | [`src/components/VOCRegistry.tsx`](../src/components/VOCRegistry.tsx) | Tabel daftar tiket, filter global, bulk import Excel, ekspor |
+| **UI Feedback Publik** | [`src/components/CustomerFeedback.tsx`](../src/components/CustomerFeedback.tsx) | Halaman publik penilaian kepuasan pelanggan |
+| **Helper RBAC** | [`src/utils/rbac.ts`](../src/utils/rbac.ts) | Daftar 22 permission key, default role permissions, helper `hasPermission` |

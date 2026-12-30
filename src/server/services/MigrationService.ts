@@ -228,191 +228,10 @@ export class MigrationService {
     }
   }
 
-  public static async convertUuidIdsToShortIds(): Promise<void> {
-    if (!isPrismaActive()) return;
-    const prisma = getPrismaClient();
-    if (!prisma) return;
-
-    console.log('[ID_CONVERSION] Starting master UUID to PREFIX-NNNN conversion...');
-
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-    const masterTables = [
-      { tableName: 'MASTER_BRANCH', prismaModel: 'masterBranch', prefix: 'BRC', pk: 'id' },
-      { tableName: 'MASTER_CUSTOMER', prismaModel: 'masterCustomer', prefix: 'CUST', pk: 'id' },
-      { tableName: 'MASTER_DRIVER', prismaModel: 'masterDriver', prefix: 'DRV', pk: 'id' },
-      { tableName: 'MASTER_VOC_SOURCE', prismaModel: 'masterVocSource', prefix: 'SRC', pk: 'id' },
-      { tableName: 'MASTER_COORDINATOR', prismaModel: 'masterCoordinator', prefix: 'CO', pk: 'id' },
-      { tableName: 'MASTER_CATEGORY', prismaModel: 'masterCategory', prefix: 'CAT', pk: 'id' },
-      { tableName: 'MASTER_DEPARTMENT', prismaModel: 'masterDepartment', prefix: 'DP', pk: 'id' },
-      { tableName: 'MASTER_AREA', prismaModel: 'masterArea', prefix: 'AR', pk: 'id' },
-      { tableName: 'MASTER_VENDOR', prismaModel: 'masterVendor', prefix: 'VND', pk: 'id' },
-      { tableName: 'MASTER_CUSTOMER_PIC', prismaModel: 'masterCustomerPic', prefix: 'PIC', pk: 'id' },
-      { tableName: 'MASTER_USER', prismaModel: 'masterUser', prefix: 'EMP', pk: 'employee_id' }
-    ];
-
-    for (const table of masterTables) {
-      try {
-        const model = (prisma as any)[table.prismaModel];
-        if (!model) continue;
-
-        const records = await model.findMany();
-        
-        let maxNum = 0;
-        const uuidRecordsToMigrate: any[] = [];
-
-        for (const r of records) {
-          const val = String(r[table.pk] || '');
-          if (uuidRegex.test(val)) {
-            uuidRecordsToMigrate.push(r);
-          } else {
-            if (val.startsWith(table.prefix + '-')) {
-              const numPart = parseInt(val.substring(table.prefix.length + 1), 10);
-              if (!isNaN(numPart) && numPart > maxNum) maxNum = numPart;
-            } else if (val.startsWith(table.prefix)) {
-              const numPart = parseInt(val.substring(table.prefix.length), 10);
-              if (!isNaN(numPart) && numPart > maxNum) maxNum = numPart;
-            }
-          }
-        }
-
-        if (uuidRecordsToMigrate.length === 0) {
-          console.log(`[ID_CONVERSION] No UUIDs found to migrate for table ${table.tableName}.`);
-          continue;
-        }
-
-        console.log(`[ID_CONVERSION] Converting ${uuidRecordsToMigrate.length} UUID records in ${table.tableName}...`);
-
-        let currentSeq = maxNum;
-        for (const record of uuidRecordsToMigrate) {
-          currentSeq++;
-          const oldId = record[table.pk];
-          const newId = `${table.prefix}-${String(currentSeq).padStart(4, '0')}`;
-
-          console.log(`[ID_CONVERSION] Converting ${table.tableName}: ${oldId} -> ${newId}`);
-
-          const escapedOldId = oldId.replace(/'/g, "''");
-          const escapedNewId = newId.replace(/'/g, "''");
-
-          const rawTableName = table.prismaModel.charAt(0).toUpperCase() + table.prismaModel.slice(1);
-          const rawPkField = table.pk;
-
-          await prisma.$executeRawUnsafe(`UPDATE "${rawTableName}" SET "${rawPkField}" = '${escapedNewId}' WHERE "${rawPkField}" = '${escapedOldId}'`);
-
-          if (table.tableName === 'MASTER_DRIVER') {
-            await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "driver_id" = '${escapedNewId}' WHERE "driver_id" = '${escapedOldId}'`);
-          } else if (table.tableName === 'MASTER_CUSTOMER') {
-            await prisma.$executeRawUnsafe(`UPDATE "MasterCustomerPic" SET "customer_id" = '${escapedNewId}' WHERE "customer_id" = '${escapedOldId}'`);
-          }
-        }
-
-        console.log(`[ID_CONVERSION] Completed conversion for ${table.tableName}.`);
-      } catch (tableErr: any) {
-        console.error(`[ID_CONVERSION] Error converting table ${table.tableName}:`, tableErr.message);
-      }
-    }
-  }
-
-  public static async runPostgresUpdates(): Promise<void> {
-    if (!isPrismaActive()) return;
-    const prisma = getPrismaClient();
-    if (!prisma) return;
-
-    console.log('[POSTGRES_UPDATES] Starting status and role name updates...');
-
-    try {
-      // 1. Migrate VocHeader status values to the new 5-status flow
-      // - CLOSED -> DONE
-      const updatedClosedToDone = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "status" = 'DONE' WHERE "status" = 'CLOSED'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedClosedToDone} records from CLOSED to DONE.`);
-
-      // - NEED REVIEW / WAITING APPROVAL / Pending Review / UNDER REVIEW -> REVIEW
-      const updatedToReview = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "status" = 'REVIEW' WHERE "status" = 'NEED REVIEW' OR "status" = 'WAITING APPROVAL' OR "status" = 'Pending Review' OR "status" = 'UNDER REVIEW'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedToReview} records to REVIEW.`);
-
-      // - NEW / Open -> OPEN
-      const updatedToOpen = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "status" = 'OPEN' WHERE "status" = 'NEW' OR "status" = 'Open'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedToOpen} records to OPEN.`);
-
-      // - VALIDATED, UNDER INVESTIGATION, ACTION IN PROGRESS, RETURNED -> ON PROGRESS
-      const updatedToOnProgress = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "status" = 'ON PROGRESS' WHERE "status" IN ('VALIDATED', 'UNDER INVESTIGATION', 'ACTION IN PROGRESS', 'RETURNED')`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedToOnProgress} records to ON PROGRESS.`);
-
-      // 2. Update VocHeader validation_status NEW -> OPEN
-      const updatedValidationNew = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "validation_status" = 'OPEN' WHERE "validation_status" = 'NEW' OR "validation_status" = 'Open'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedValidationNew} VocHeader validation records from NEW to OPEN.`);
-
-      // 4. Update MasterUser roles
-      const updatedUserCoord = await prisma.$executeRawUnsafe(`UPDATE "MasterUser" SET "role" = 'Koordinator Area' WHERE "role" = 'Driver Coordinator'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedUserCoord} user roles from Driver Coordinator to Koordinator Area.`);
-
-      const updatedUserHead = await prisma.$executeRawUnsafe(`UPDATE "MasterUser" SET "role" = 'Function Head' WHERE "role" = 'Section Head'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedUserHead} user roles from Section Head to Function Head.`);
-
-      // 5. Update MasterStatus entries
-      await prisma.$executeRawUnsafe(`UPDATE "MasterStatus" SET "status" = 'OPEN' WHERE "status" = 'Open' OR "status" = 'NEW'`).catch(() => {});
-
-      // 6. Update MasterRole entries
-      await prisma.$executeRawUnsafe(`UPDATE "MasterRole" SET "name" = 'Koordinator Area' WHERE "name" = 'Driver Coordinator'`).catch(() => {});
-      await prisma.$executeRawUnsafe(`UPDATE "MasterRole" SET "name" = 'Function Head' WHERE "name" = 'Section Head'`).catch(() => {});
-
-      // 7. Update existing notifications (roles)
-      const notifications = await (prisma as any).notification.findMany();
-      for (const notif of notifications) {
-        let changed = false;
-        const newRoles = notif.roles.map((r: string) => {
-          if (r === 'Driver Coordinator') {
-            changed = true;
-            return 'Koordinator Area';
-          }
-          if (r === 'Section Head') {
-            changed = true;
-            return 'Function Head';
-          }
-          return r;
-        });
-        if (changed) {
-          await (prisma as any).notification.update({
-            where: { id: notif.id },
-            data: { roles: newRoles }
-          });
-        }
-      }
-      // 8. Update MasterSla table (Simplify to 2 levels: LOW 24h/24h, HIGH 24h/48h)
-
-      await prisma.$executeRawUnsafe(`DELETE FROM "MasterSla" WHERE "priority" IN ('CRITICAL', 'MEDIUM')`).catch(() => {});
-      await prisma.$executeRawUnsafe(`
-        INSERT INTO "MasterSla" ("priority", "response_hours", "resolution_hours", "reminder_triggers", "escalation_hours", "escalation_role", "status", "created_at", "updated_at")
-        VALUES 
-          ('LOW', 24, 24, '12,4,1', 24, 'Administrator', 'ACTIVE', NOW(), NOW()),
-          ('HIGH', 24, 48, '24,12,4,1', 48, 'Function Head', 'ACTIVE', NOW(), NOW())
-        ON CONFLICT ("priority") DO UPDATE SET 
-          "response_hours" = EXCLUDED."response_hours",
-          "resolution_hours" = EXCLUDED."resolution_hours",
-          "escalation_hours" = EXCLUDED."escalation_hours",
-          "escalation_role" = EXCLUDED."escalation_role"
-      `).catch(() => {});
-
-      // 9. Migrate VocHeader priority data
-      const updatedCriticalToHigh = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "priority" = 'HIGH' WHERE "priority" = 'CRITICAL'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedCriticalToHigh} records from CRITICAL to HIGH.`);
-
-      const updatedMediumToLow = await prisma.$executeRawUnsafe(`UPDATE "VocHeader" SET "priority" = 'LOW' WHERE "priority" = 'MEDIUM' OR "priority" = 'Low' OR "priority" = 'Medium'`);
-      console.log(`[POSTGRES_UPDATES] Updated ${updatedMediumToLow} records from MEDIUM to LOW.`);
-
-      // 10. Run RBAC user migration for all database users
-      await MigrationService.migrateAllUsersRbac();
-
-      console.log('[POSTGRES_UPDATES] Completed status, role name, priority, and RBAC migration.');
-    } catch (err: any) {
-      console.error('[POSTGRES_UPDATES] Error updating postgres statuses/roles:', err.message);
-    }
-  }
-
   /**
-   * Migrate all existing users in MASTER_USER database table to the new 21-permission RBAC structure
+   * Read-only RBAC summary matrix for all existing users in MASTER_USER table
    */
-  public static async migrateAllUsersRbac(): Promise<Array<{
+  public static async getRbacSummary(): Promise<Array<{
     username: string;
     full_name: string;
     role: string;
@@ -420,97 +239,28 @@ export class MigrationService {
     permissions: Record<string, boolean>;
     activePermissionKeys: string[];
   }>> {
-    const all21Permissions = [
+    const all22Permissions = [
       'view_dashboard', 'view_voc_registry', 'view_reports', 'view_master_data', 'view_system_security',
       'create_voc', 'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc', 'delete_voc',
       'manage_master_data', 'manage_operators', 'manage_rbac', 'view_audit_log', 'view_login_history', 'restore_backup',
       'export_reports', 'import_voc_bulk', 'view_customer_feedback', 'assign_ticket_to_ol', 'view_voc_wizard_demo'
     ];
 
-    try {
-      console.log('[RBAC_MIGRATION] Syncing MASTER_PERMISSION table with 21 codes...');
-      const initialDb = getInitialDatabaseStructure();
-      if (initialDb.MASTER_PERMISSION && Array.isArray(initialDb.MASTER_PERMISSION)) {
-        for (const permObj of initialDb.MASTER_PERMISSION) {
-          try {
-            const exists = await repos.MASTER_PERMISSION.findOne('code', permObj.code);
-            if (exists) {
-              await repos.MASTER_PERMISSION.update('code', permObj.code, permObj);
-            } else {
-              await repos.MASTER_PERMISSION.create(permObj);
-            }
-          } catch (pErr) {
-            // Ignore if duplicate or minor conflict
-          }
-        }
+    const allUsers = await repos.MASTER_USER.findAll({ take: 2000 });
+    return allUsers.map((u: any) => {
+      const activeKeys: string[] = Array.isArray(u.permissions) ? u.permissions : [];
+      const permBooleanMap: Record<string, boolean> = {};
+      for (const permKey of all22Permissions) {
+        permBooleanMap[permKey] = activeKeys.includes(permKey);
       }
-
-      console.log('[RBAC_MIGRATION] Fetching all users from database...');
-      const allUsers = await repos.MASTER_USER.findAll();
-      console.log(`[RBAC_MIGRATION] Found ${allUsers.length} user records to migrate.`);
-
-      const resultReport = [];
-
-      for (const u of allUsers) {
-        let standardizedRole = u.role || 'Operation Lead';
-        
-        // Standardize legacy role names
-        if (['Section Head', 'sec_head', 'Function Head', 'Function_Head'].includes(standardizedRole)) {
-          standardizedRole = 'Function Head';
-        } else if (['Driver Coordinator', 'driver_coord', 'Koordinator Area', 'Area_Coordinator'].includes(standardizedRole)) {
-          standardizedRole = 'Koordinator Area';
-        } else if (['Administrator', 'admin', 'Root'].includes(standardizedRole) || u.username === 'admin') {
-          standardizedRole = 'Administrator';
-        } else if (['Operation Lead', 'op_lead', 'Operational_Lead'].includes(standardizedRole)) {
-          standardizedRole = 'Operation Lead';
-        }
-
-        // Map role to target default permission keys
-        let targetPermissions: string[] = [];
-        if (standardizedRole === 'Administrator') {
-          targetPermissions = [...all21Permissions];
-        } else if (['Function Head', 'Koordinator Area'].includes(standardizedRole)) {
-          targetPermissions = [
-            'view_dashboard', 'view_voc_registry', 'view_reports',
-            'edit_step1', 'edit_step2', 'edit_step3', 'approve_reject_voc',
-            'view_customer_feedback', 'export_reports'
-          ];
-        } else if (standardizedRole === 'Operation Lead') {
-          targetPermissions = [
-            'view_dashboard', 'view_voc_registry', 'create_voc',
-            'edit_step1', 'edit_step2', 'edit_step3'
-          ];
-        } else {
-          targetPermissions = ['view_dashboard', 'view_voc_registry'];
-        }
-
-        // Save into PostgreSQL database for this specific user
-        await repos.MASTER_USER.update('username', u.username, {
-          role: standardizedRole,
-          permissions: targetPermissions
-        });
-
-        // Build status dictionary for all 21 permissions
-        const permBooleanMap: Record<string, boolean> = {};
-        for (const permKey of all21Permissions) {
-          permBooleanMap[permKey] = targetPermissions.includes(permKey);
-        }
-
-        resultReport.push({
-          username: u.username,
-          full_name: u.full_name || u.username,
-          role: standardizedRole,
-          employee_id: u.employee_id || 'N/A',
-          permissions: permBooleanMap,
-          activePermissionKeys: targetPermissions
-        });
-      }
-
-      console.log(`[RBAC_MIGRATION] Successfully migrated ${resultReport.length} users in database.`);
-      return resultReport;
-    } catch (err: any) {
-      console.error('[RBAC_MIGRATION] Migration failed:', err.message);
-      throw err;
-    }
+      return {
+        username: u.username,
+        full_name: u.full_name || u.username,
+        role: u.role || 'Operation Lead',
+        employee_id: u.employee_id || 'N/A',
+        permissions: permBooleanMap,
+        activePermissionKeys: activeKeys
+      };
+    });
   }
 }
